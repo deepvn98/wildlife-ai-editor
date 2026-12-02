@@ -1,0 +1,104 @@
+{
+  "schema_version": 1,
+  "project_id": "ANM-01",
+  "status": "draft",
+  "timebase": "seconds",
+  "project_duration_seconds": 60.0,
+  "style_profile": "cinematic_wildlife",
+  "story_map_ref": "analysis/master_story_map.json",
+  "parts": [
+    {
+      "part_id": "p1",
+      "order_index": 0,
+      "voice_path": "D:/Example/Part1/1.mp3",
+      "voice_duration_seconds": 30.0,
+      "project_start_seconds": 0.0,
+      "transcript_ref": "parts/p1/transcription/transcript.json",
+      "transcription_status": "example_only",
+      "audio_rhythm_ref": "analysis/audio_rhythm/p1.json",
+      "footage_folder": "D:/Example/Part1/footage",
+      "boundary_notes": "Review transition into p2",
+      "beats": [
+        {
+          "beat_id": "p1-b1",
+          "audio_start": 0.0,
+          "audio_end": 30.0,
+          "project_start": 0.0,
+          "project_end": 30.0,
+          "purpose": "Establish context",
+          "summary": "Illustrative narrative beat; not transcribed from audio",
+          "emotion": "observational",
+          "pacing_class": "establishing",
+          "transcript_span_ids": [],
+          "visual_items": [
+            {
+              "type": "unfilled_visual_slot",
+              "timeline_start": 0.0,
+              "timeline_end": 30.0,
+              "reason": "Example: no actual footage analyzed",
+              "required_visual": "Establishing image appropriate to verified narration",
+              "priority": "medium",
+              "search_keywords": [],
+              "locked": false,
+              "approval_status": "pending"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "part_id": "p2",
+      "order_index": 1,
+      "voice_path": "D:/Example/Part2/2.mp3",
+      "voice_duration_seconds": 30.0,
+      "project_start_seconds": 30.0,
+      "transcript_ref": "parts/p2/transcription/transcript.json",
+      "transcription_status": "example_only",
+      "audio_rhythm_ref": "analysis/audio_rhythm/p2.json",
+      "footage_folder": "D:/Example/Part2/footage",
+      "boundary_notes": "Review transition from p1",
+      "beats": [
+        {
+          "beat_id": "p2-b1",
+          "audio_start": 0.0,
+          "audio_end": 30.0,
+          "project_start": 30.0,
+          "project_end": 60.0,
+          "purpose": "Continue story",
+          "summary": "Illustrative narrative beat; not transcribed from audio",
+          "emotion": "neutral",
+          "pacing_class": "transition",
+          "transcript_span_ids": [],
+          "visual_items": [
+            {
+              "type": "unfilled_visual_slot",
+              "timeline_start": 30.0,
+              "timeline_end": 60.0,
+              "reason": "Example: no actual footage analyzed",
+              "required_visual": "Footage matching verified part-two narration",
+              "priority": "medium",
+              "search_keywords": [],
+              "locked": false,
+              "approval_status": "pending"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "global_continuity_warnings": [],
+  "missing_visuals": [
+    "p1-b1",
+    "p2-b1"
+  ],
+  "music_cues": [],
+  "sfx_cues": [],
+  "approval": {
+    "approved": false,
+    "approved_by": null
+  },
+  "provenance": {
+    "type": "example",
+    "warning": "All paths and durations are illustrative; no MP3 or footage was analyzed."
+  }
+}

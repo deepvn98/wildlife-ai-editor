@@ -1,0 +1,42 @@
+{
+  "_note": "ILLUSTRATIVE ONLY. These are NOT measured audio timestamps.",
+  "schema_version": 1,
+  "project_id": "example_project",
+  "part_id": "example_part_01",
+  "source_duration_seconds": 60.0,
+  "proposed_added_duration_seconds": 3.5,
+  "proposed_edited_duration_seconds": 63.5,
+  "status": "example_not_analyzed",
+  "pauses": [
+    {
+      "pause_id": "pause_001",
+      "anchor_source_seconds": 18.0,
+      "after_word_id": "word_084",
+      "existing_gap_seconds": 0.15,
+      "additional_pause_seconds": 1.0,
+      "resulting_gap_seconds": 1.15,
+      "type": "anticipation",
+      "beat_id": "beat_002",
+      "reason": "Allow the audience to watch the predator before the next narration phrase",
+      "acoustic_safety": "unverified_example",
+      "confidence": null,
+      "review_state": "proposed",
+      "locked": false
+    },
+    {
+      "pause_id": "pause_002",
+      "anchor_source_seconds": 44.0,
+      "after_word_id": "word_201",
+      "existing_gap_seconds": 0.2,
+      "additional_pause_seconds": 2.5,
+      "resulting_gap_seconds": 2.7,
+      "type": "aftermath",
+      "beat_id": "beat_005",
+      "reason": "Leave time for the visible consequence to register",
+      "acoustic_safety": "unverified_example",
+      "confidence": null,
+      "review_state": "proposed",
+      "locked": false
+    }
+  ]
+}

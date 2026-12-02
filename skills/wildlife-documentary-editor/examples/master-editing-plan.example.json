@@ -1,0 +1,33 @@
+{
+  "_note": "ILLUSTRATIVE ONLY; do not treat as a real analyzed project.",
+  "schema_version": 1,
+  "project_id": "example_project",
+  "status": "example_not_analyzed",
+  "timebase": "seconds",
+  "parts": [
+    {
+      "part_id": "example_part_01",
+      "order_index": 0,
+      "source_voice_duration_seconds": 60.0,
+      "added_pause_duration_seconds": 3.5,
+      "edited_part_duration_seconds": 63.5,
+      "global_start_seconds": 0.0,
+      "global_end_seconds": 63.5,
+      "voice_pacing_ref": "parts/example_part_01/plans/voice_pacing_plan.json",
+      "voice_timeline_ref": "parts/example_part_01/plans/voice_timeline.json",
+      "visual_plan_ref": "parts/example_part_01/plans/visual_plan.json"
+    }
+  ],
+  "interpart_intervals": [],
+  "total_duration_seconds": 63.5,
+  "unfilled_visual_slots": [
+    {
+      "part_id": "example_part_01",
+      "edited_part_start_seconds": 25.0,
+      "edited_part_end_seconds": 29.0,
+      "reason": "No verified source footage provided in this example",
+      "required_visual": "Lioness watching buffalo herd from dry grass"
+    }
+  ],
+  "review_state": "draft"
+}
