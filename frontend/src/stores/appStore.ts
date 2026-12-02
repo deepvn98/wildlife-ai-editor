@@ -6,7 +6,7 @@ import type {
   BuildPreflight, DialogKind, FootageKind, PartTranscriptStatus, PipelineStatus, TaskInfo, ProjectDetail, ProjectMediaStatus, ProjectSummary, SharedKind, SharedMediaStatus, SystemStatus, WorkspaceInfo,
 } from "../types/api";
 
-export type Page = "dashboard" | "projects" | "library" | "segments" | "plan" | "music" | "sfx" | "ai" | "premiere" | "settings";
+export type Page = "dashboard" | "projects" | "plan" | "premiere" | "settings";
 type Boot = "loading" | "backend-down" | "ready";
 
 export interface SaveResult { ok: boolean; code: string; message?: string; details?: Record<string, unknown> | null }
@@ -55,7 +55,7 @@ interface AppState {
 
   loadMedia: () => Promise<void>;
   loadShared: () => Promise<void>;
-  addSegments: () => Promise<void>;
+  addPart: (p: { own: string | null; stock: string | null; voice: string | null }) => Promise<boolean>;
   pickVoice: (segmentId: string) => Promise<void>;
   removeSegment: (segmentId: string) => Promise<void>;
   addSource: (segmentId: string) => Promise<void>;
@@ -63,7 +63,7 @@ interface AppState {
   setSourceKind: (segmentId: string, sourceId: string, kind: FootageKind) => Promise<void>;
   removeSource: (segmentId: string, sourceId: string) => Promise<void>;
   setOverride: (segmentId: string, sourceId: string, path: string, kind: FootageKind | null) => Promise<void>;
-  saveClimax: (segmentId: string, description: string, from: number | null, to: number | null, fromText: string, toText: string) => Promise<void>;
+  saveClimax: (segmentId: string, description: string, from: number | null, to: number | null, fromText: string, toText: string, noClimax?: boolean) => Promise<void>;
   switchToMilestone2: () => Promise<void>;
   confirmClimax: (segmentId: string) => Promise<void>;
   confirmOwnOrder: (segmentId: string) => Promise<void>;
@@ -351,38 +351,24 @@ export const useApp = create<AppState>((set, get) => {
       await guarded(async () => set({ shared: await api.shared() }));
     },
 
-    addSegments: async () => {
+    /** One part from the Add part dialog: an Own folder, a Stock folder or both, plus the voice-over. The first folder creates the part (with its kind); the second is added as a source. */
+    addPart: async ({ own, stock, voice }) => {
       const pid = projectId();
-      if (!pid) return;
-      const picker = window.electronAPI;
-      if (!picker) return set({ toast: tr("common.desktopOnly") });
-
-      const folders = await picker.selectFolders({ title: tr("seg.pickFolder"), defaultPath: await dialogDir("footage", pid), multi: true });
-      if (!folders) return;
-
-      const skipped: string[] = [];
-      for (const folder of folders) {
-        const name = baseName(folder);
-        let suggestion: string | null = null;
-        try {
-          suggestion = (await api.suggestVoice(pid, folder)).path;
-        } catch {
-          /* no suggestion: fall back to the remembered voice folder */
+      const first = own ?? stock;
+      if (!pid || !first) return false;
+      try {
+        await applyMedia(pid, () => api.addSegment(pid, first, voice, own ? "own" : "stock"));
+        if (own && stock) {
+          const seg = get().media?.segments.at(-1);               // the new part is appended at the end
+          if (!seg) return false;
+          await applyMedia(pid, () => api.addSource(pid, seg.segment_id, stock, "stock"));
         }
-        // A suggested file is passed as defaultPath, so the dialog opens on it already selected: Enter confirms it.
-        const voice = await picker.selectFile({
-          title: tr("seg.pickVoiceFor", { name }),
-          defaultPath: suggestion ?? (await dialogDir("voice", pid)),
-          filters: [{ name: tr("seg.audioFilter"), extensions: ["mp3", "wav"] }],
-        });
-        try {
-          await applyMedia(pid, () => api.addSegment(pid, folder, voice));
-        } catch (e) {
-          if (e instanceof ApiError && e.code === "already_added") skipped.push(name);
-          else return set({ toast: msg(e) });
-        }
+        return true;
+      } catch (e) {
+        if (e instanceof ApiError && e.code === "already_added") set({ toast: tr("seg.dupSkipped", { name: baseName(first) }) });
+        else set({ toast: msg(e) });
+        return false;
       }
-      if (skipped.length) set({ toast: tr("seg.dupSkipped", { name: skipped.join(", ") }) });
     },
 
     pickVoice: async (segmentId) => {
@@ -459,9 +445,9 @@ export const useApp = create<AppState>((set, get) => {
       if (pid) await guarded(() => applyMedia(pid, () => api.setOverride(pid, segmentId, sourceId, path, kind)));
     },
 
-    saveClimax: async (segmentId, description, from, to, fromText, toText) => {
+    saveClimax: async (segmentId, description, from, to, fromText, toText, noClimax = false) => {
       const pid = projectId();
-      if (pid) await guarded(() => applyMedia(pid, () => api.setClimax(pid, segmentId, description, from, to, fromText, toText)));
+      if (pid) await guarded(() => applyMedia(pid, () => api.setClimax(pid, segmentId, description, from, to, fromText, toText, noClimax)));
     },
 
     confirmClimax: async (segmentId) => {

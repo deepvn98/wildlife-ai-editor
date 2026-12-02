@@ -67,6 +67,19 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _duration(started: Optional[str], finished: Optional[str]) -> Optional[float]:
+    """Seconds from the start of a step's last attempt to its end. A finished_at older than started_at belongs to an earlier attempt (the step is running again): no duration then."""
+    from datetime import datetime
+
+    try:
+        a = datetime.fromisoformat(str(started).replace("Z", "+00:00"))
+        b = datetime.fromisoformat(str(finished).replace("Z", "+00:00"))
+    except (TypeError, ValueError):
+        return None
+    s = (b - a).total_seconds()
+    return round(s, 1) if s >= 0 else None
+
+
 @dataclass
 class StageOutcome:
     output_fp: str  # fingerprint of what the stage produced; dependents compare against it
@@ -183,7 +196,8 @@ class Pipeline:
                     detail = "Missing: " + ", ".join(missing)
             views.append(PipelineStage(
                 id=sid, state=state, needs=NEEDS[sid], detail=detail, error=error, attempts=int(rec.get("attempts", 0)),
-                finished_at=rec.get("finished_at"), has_output=bool(mod.has_output(self.svc, project_id)),
+                started_at=rec.get("started_at"), finished_at=rec.get("finished_at"), duration_seconds=_duration(rec.get("started_at"), rec.get("finished_at")),
+                has_output=bool(mod.has_output(self.svc, project_id)),
             ))
         return views
 

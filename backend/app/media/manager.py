@@ -198,7 +198,11 @@ class ProjectMediaManager:
         return self._save(project_id, file, media)
 
     def set_climax(self, project_id: str, segment_id: str, description: str, from_sentence: Optional[int], to_sentence: Optional[int], sentence_count: Optional[int] = None,
-                   from_text: str = "", to_text: str = "") -> ProjectMediaStatus:
+                   from_text: str = "", to_text: str = "", no_climax: bool = False) -> ProjectMediaStatus:
+        if no_climax:  # a rest section: no description, no range; the build does not ask for one
+            file, media = self._load(project_id)
+            self._find(media, segment_id).climax = ClimaxGuide(no_climax=True)
+            return self._save(project_id, file, media)
         ft, tt = from_text.strip(), to_text.strip()
         if bool(ft) != bool(tt):
             raise AppError("climax_text_incomplete", "Give both the first and the last sentence of the climax, or neither.", 422)

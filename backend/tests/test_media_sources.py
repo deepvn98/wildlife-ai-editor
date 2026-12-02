@@ -166,6 +166,17 @@ def test_the_climax_guide_takes_a_description_a_range_or_both(env):
     assert r["climax_provided"] is False
 
 
+def test_a_rest_part_can_be_marked_as_having_no_climax(env):
+    c, pid, tp = env
+    sid = add_part(c, pid, mkvideos(tp / "f" / "own", "a.mp4"))["segment_id"]
+    r = c.put(url(pid, sid, "/climax"), json={"description": "old text", "no_climax": True}).json()["segments"][0]
+    assert r["climax_provided"] is True and r["climax"]["no_climax"] is True and r["climax"]["description"] == "" and r["climax"]["from_sentence"] is None
+    from app.build.pipeline import Pipeline
+    Pipeline.check_climax_guide(c.get(f"/api/v1/projects/{pid}/media").json() and __import__("types").SimpleNamespace(mode="milestone2", segments=[__import__("types").SimpleNamespace(name="p", climax_provided=r["climax_provided"])]))
+    r = c.put(url(pid, sid, "/climax"), json={"description": ""}).json()["segments"][0]
+    assert r["climax_provided"] is False and r["climax"]["no_climax"] is False, "unmarking asks for a guide again"
+
+
 def test_a_wrong_climax_range_is_refused(env):
     c, pid, tp = env
     sid = add_part(c, pid, mkvideos(tp / "f" / "own", "a.mp4"))["segment_id"]
@@ -280,3 +291,19 @@ def test_the_part_model_reads_older_files(tmp_path):
     media = ProjectMedia(**{"schema_version": 2, "mode": "legacy", "segments": [{"segment_id": "s", "footage_folder": "C:/f"}]})
     s = media.segments[0]
     assert s.sources[0].path == "C:/f" and s.sources[0].kind == "own" and s.climax.description == "" and s.climax.from_sentence is None
+
+
+def test_a_part_can_start_with_a_stock_folder_and_gets_the_own_folder_added_after(env):
+    """The Add part dialog lets the person give an Own folder, a Stock folder, or both: the first one creates the part with its kind, the second is added as a source."""
+    c, pid, tmp = env
+    own, stock = tmp / "own1", tmp / "stock1"
+    own.mkdir(exist_ok=True)
+    stock.mkdir(exist_ok=True)
+    r = c.post(f"/api/v1/projects/{pid}/segments", json={"footage_folder": str(stock), "voice_over": None, "kind": "stock"})
+    assert r.status_code == 200
+    seg = r.json()["segments"][-1]
+    assert [s["kind"] for s in seg["sources"]] == ["stock"]
+    r2 = c.post(f"/api/v1/projects/{pid}/segments/{seg['segment_id']}/sources", json={"path": str(own), "kind": "own"})
+    assert r2.status_code == 200 and sorted(s["kind"] for s in r2.json()["segments"][-1]["sources"]) == ["own", "stock"]
+    bad = c.post(f"/api/v1/projects/{pid}/segments", json={"footage_folder": str(tmp / "other"), "kind": "music"})
+    assert bad.status_code == 422                                                                                       # only own or stock

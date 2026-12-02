@@ -1,0 +1,309 @@
+{
+ "_note": "Quyết định của người dùng. 'user_ok_from_name_list' = chọn từ danh sách tên, CHƯA nghe (heard=false). Chỉ là dữ liệu. confirm_groups thêm nhóm, deny_groups cấm, pending_groups = chưa quyết (không tự chọn), groups thay thế toàn bộ.",
+ "new_group": {
+  "SEA_COAST": "Biển: sóng biển, sóng đập đá (không thuộc 8 nhóm gốc)"
+ },
+ "overrides": {
+  "Ambient/Summer crickets.mp3": {
+   "groups": [
+    "DAYTIME",
+    "DRY_SEASON"
+   ],
+   "kind": "BED",
+   "status": "user_confirmed",
+   "assumption": "'Cricket' = 2 file Summer cricket; chờ xác nhận",
+   "heard": false
+  },
+  "Ambient/Summer cricket ambient.mp3": {
+   "groups": [
+    "DAYTIME",
+    "DRY_SEASON"
+   ],
+   "kind": "BED",
+   "status": "user_confirmed",
+   "assumption": "như trên",
+   "heard": false,
+   "preferred_for": [
+    "INSECT"
+   ]
+  },
+  "Ambient/Crickets.wav": {
+   "groups": [
+    "DAYTIME",
+    "NIGHTTIME"
+   ],
+   "kind": "BED",
+   "status": "user_confirmed",
+   "note": "bổ sung DAYTIME, giữ NIGHTTIME do audit (Cricket 0.86); chờ xác nhận có giữ NIGHTTIME không",
+   "heard": false
+  },
+  "Bird/jungle ambient.mp3": {
+   "groups": [
+    "DAYTIME"
+   ],
+   "kind": "BED",
+   "status": "user_confirmed",
+   "note": "rất nhỏ (-47.6 dBFS), cần tăng gain vượt +6 dB",
+   "heard": false
+  },
+  "Ambient/Sea Waves.wav": {
+   "groups": [
+    "SEA_COAST"
+   ],
+   "kind": "BED",
+   "status": "user_confirmed",
+   "heard": false
+  },
+  "Ambient/Wave Crash Over Rocks.wav": {
+   "groups": [
+    "SEA_COAST"
+   ],
+   "kind": "BED",
+   "status": "user_confirmed",
+   "heard": false
+  },
+  "Âm thanh hiếm/Sea Waves.mp3": {
+   "groups": [
+    "SEA_COAST"
+   ],
+   "kind": "BED",
+   "status": "inferred_from_same_name",
+   "assumption": "cùng tên Sea Waves; chờ xác nhận",
+   "heard": false
+  },
+  "Ambient/Water Stream.mp3": {
+   "groups": [
+    "RIVER_LAKE"
+   ],
+   "kind": "BED",
+   "status": "user_confirmed",
+   "heard": false,
+   "preferred_for": [
+    "WATER"
+   ]
+  },
+  "Ambient/desert wind.mp3": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "confirm_groups": [
+    "DRY_SEASON"
+   ]
+  },
+  "Ambient/wind grass.mp3": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "confirm_groups": [
+    "DRY_SEASON",
+    "GRASSLAND_SAVANNAH"
+   ],
+   "preferred_for": [
+    "BASE"
+   ]
+  },
+  "Tree/ES_Vegetation, Leaves, Heavy Rustling Leaves - Epidemic Sound.mp3": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "confirm_groups": [
+    "DRY_SEASON",
+    "WOODLAND_BUSH"
+   ]
+  },
+  "Tree/ES_Vegetation, Leaves, Leaf, Dry, Rustling 02 - Epidemic Sound.mp3": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "confirm_groups": [
+    "DRY_SEASON",
+    "WOODLAND_BUSH"
+   ],
+   "note": "very quiet (-51 dBFS)"
+  },
+  "Ambient/Ivo Vicic - Winter Textures - Harsh Wind Blowing Storm.wav": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "deny_groups": [
+    "DRY_SEASON"
+   ],
+   "pending_groups": [
+    "RAINY_SEASON"
+   ]
+  },
+  "Weather/rain.wav": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "confirm_groups": [
+    "RAINY_SEASON"
+   ]
+  },
+  "Ambient/Tropical Rain.wav": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "confirm_groups": [
+    "RAINY_SEASON"
+   ]
+  },
+  "Thunder/BOOM Library - Stormy Weather - Extreme Storm Ambience Heavy Rain Loud Sudden Thunders  (1).wav": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "kind": "MIXED",
+   "note": "storm bed with sudden thunders: not a plain bed"
+  },
+  "Thunder/BOOM Library - Stormy Weather - Extreme Storm Ambience Heavy Rain Loud Sudden Thunders .wav": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "kind": "MIXED",
+   "note": "storm bed with sudden thunders: not a plain bed"
+  },
+  "Ambient/Frog Swam ambient.mp3": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "confirm_groups": [
+    "WETLAND"
+   ]
+  },
+  "Forest/Nick McMahan - Nourishing Nature - Night Birds and Frogs Mountain Pond.aac": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "confirm_groups": [
+    "WETLAND",
+    "WOODLAND_BUSH"
+   ]
+  },
+  "Ambient/Underwater Bubbles.wav": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "deny_groups": [
+    "WETLAND"
+   ]
+  },
+  "water/Bubble/underwater bubbles.wav": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "deny_groups": [
+    "WETLAND"
+   ]
+  },
+  "Ambient/Landscape with Birds.wav": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "confirm_groups": [
+    "GRASSLAND_SAVANNAH"
+   ]
+  },
+  "Wildebeest/herb ambient.wav": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "kind": "MIXED"
+  },
+  "Dirt/Tone Glow Libraries - Mountain Wind - Strong Wind Rushing Through Dead Winter Grass.wav": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "confirm_groups": [
+    "DRY_SEASON"
+   ],
+   "pending_groups": [
+    "GRASSLAND_SAVANNAH"
+   ],
+   "note": "wind through dead grass; the name 'Mountain' is NOT a bird"
+  },
+  "Bird/Mountain Forest Birds.wav": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "confirm_groups": [
+    "GRASSLAND_SAVANNAH",
+    "WOODLAND_BUSH"
+   ],
+   "preferred_for": [
+    "BIRD"
+   ]
+  },
+  "Forest/Nick McMahan - Beautiful Birds - Birds Chirping Spring Pine Forest Distant Winds.aac": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "confirm_groups": [
+    "WOODLAND_BUSH"
+   ]
+  },
+  "Bird/Birds_Forest_Birds_Sparrows_Forest_SDCLBRY_09428.wav": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "confirm_groups": [
+    "WOODLAND_BUSH"
+   ]
+  },
+  "Forest/Carlos Santa Rita - Dawn - rural area birds chirping in the foreground nature.aac": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "confirm_groups": [
+    "WOODLAND_BUSH"
+   ]
+  },
+  "Forest/BOOM Library - Chirpy Skylines - Tropical Nature Ambience Lively Calm Wildlife Birds Chirping.aac": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "confirm_groups": [
+    "WOODLAND_BUSH"
+   ]
+  },
+  "Bird/Forest Background Ambience.mp3": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "confirm_groups": [
+    "WOODLAND_BUSH"
+   ]
+  },
+  "Forest/Guy Fleisher - Hogsback Terra Khaya bird call.aac": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "kind": "EVENT"
+  },
+  "Ambient/Felix Blume - Animals in Nature - Toucan Bird Chirping Amazon Forest Venezuela.wav": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "deny_groups": [
+    "WOODLAND_BUSH"
+   ]
+  },
+  "Forest/Felix Blume - Livestock - Donkeys Braying Horses Lips Flapping.aac": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "deny_groups": [
+    "WOODLAND_BUSH"
+   ]
+  },
+  "Forest/refocus - Cow bells ringing on the mountain .aac": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "deny_groups": [
+    "WOODLAND_BUSH"
+   ]
+  },
+  "Forest/Faunethic - Botswana - Elephant Drinking Water Showering Close Up.aac": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "kind": "EVENT"
+  },
+  "Forest/River Water Stream.aac": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "groups": [
+    "RIVER_LAKE"
+   ]
+  },
+  "Ambient/pond bird ambient.mp3": {
+   "status": "user_ok_from_name_list",
+   "heard": false,
+   "confirm_groups": [
+    "WETLAND"
+   ],
+   "note": "user wrote 'Bird/pond bird ambient'; the file is in Ambient/"
+  }
+ },
+ "gaps_user_will_add": [
+  "DRY_SEASON",
+  "GRASSLAND_SAVANNAH",
+  "WETLAND",
+  "RAINY_SEASON (nước chảy/côn trùng)",
+  "sấm dài"
+ ],
+ "_note_preferred": "preferred_for = file the person prefers for that layer (BASE/INSECT/BIRD/WATER): ranked before every other bed of the layer. Chosen from the approved test result (2026-11-20)."
+}

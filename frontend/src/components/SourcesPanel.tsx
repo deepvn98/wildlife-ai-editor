@@ -61,7 +61,7 @@ export default function SegmentDetails({ segment: s }: { segment: SegmentStatus 
   const stock = lib?.stock_files ?? 0;
   const summary = [
     t("src.sumFiles", { own, stock }),
-    s.climax.from_text && s.climax.to_text
+    s.climax.no_climax ? t("src.sumNoClimax") : s.climax.from_text && s.climax.to_text
       ? (resolved ? t("src.sumRange", { a: resolved.from_sentence, b: resolved.to_sentence }) : t("src.sumTexts"))
       : s.climax.from_sentence !== null && s.climax.to_sentence !== null
         ? t("src.sumRange", { a: s.climax.from_sentence, b: s.climax.to_sentence })
@@ -98,6 +98,12 @@ export default function SegmentDetails({ segment: s }: { segment: SegmentStatus 
           <div>
             <span className="text-[11px] font-semibold uppercase tracking-wide text-mute">{t("src.climax")}</span>
             <p className="m-0 mb-1 text-mute">{t("src.climaxHelp")}</p>
+            {s.climax.no_climax ? (
+              <div className="flex items-center gap-2 rounded-md border border-line p-2">
+                <span className="text-ok">{t("src.noClimaxOn")}</span>
+                <button className="btn" onClick={() => void saveClimax(s.segment_id, "", null, null, "", "", false)}>{t("src.noClimaxUndo")}</button>
+              </div>
+            ) : (<>
             <label className="block text-[11px] text-mute" htmlFor={`desc-${s.segment_id}`}>{t("src.description")}</label>
             <textarea id={`desc-${s.segment_id}`} className="input min-h-[64px] w-full" maxLength={4000} value={desc} placeholder={t("src.descPlaceholder")} onChange={(e) => setDesc(e.target.value)} />
             <label className="mt-2 block text-[11px] text-mute" htmlFor={`from-${s.segment_id}`}>{t("src.fromText")}</label>
@@ -127,7 +133,9 @@ export default function SegmentDetails({ segment: s }: { segment: SegmentStatus 
             <div className="mt-2 flex items-center gap-2">
               <button className="btn btn-primary" disabled={!dirty || !!rangeProblem || noGuide} onClick={() => void saveClimax(s.segment_id, desc, keepA, keepB, fromText, toText)}>{t("src.save")}</button>
               {noGuide && <span className="text-warn">{t("src.needGuide")}</span>}
+              <button className="btn ml-auto" onClick={() => void saveClimax(s.segment_id, "", null, null, "", "", true)}>{t("src.noClimaxBtn")}</button>
             </div>
+            </>)}
           </div>
         </div>
       )}

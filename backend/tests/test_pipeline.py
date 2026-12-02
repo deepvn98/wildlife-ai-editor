@@ -212,7 +212,7 @@ def test_full_pipeline_end_to_end(w):
     assert w.states() == {s: "done" for s in STAGES}
 
     # --- Claude was driven with the chosen model/effort; tools only for the footage stage
-    assert w.counts() == {"story_map": 1, "pacing_pass_a": 1, "footage_index": 1, "pacing_pass_b": 1, "action_sequence": 1, "visual_plan": 1, "sequence_review": 2}  # the whole-cut review and the picture check of the cuts
+    assert w.counts() == {"story_map": 1, "story_sfx_tags": 1, "pacing_pass_a": 1, "footage_index": 1, "pacing_pass_b": 1, "action_sequence": 1, "visual_plan": 1, "sequence_review": 2}  # the whole-cut review and the picture check of the cuts
     for call in w.log():
         a = call["args"]
         # Settings say Medium, but the picture-planning steps never run below High

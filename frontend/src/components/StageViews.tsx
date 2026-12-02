@@ -1,5 +1,5 @@
-import { useEffect, useState, type ReactElement } from "react";
-import { CircleAlert, CircleCheck, CircleMinus } from "lucide-react";
+import { useEffect, useRef, useState, type ReactElement } from "react";
+import { CircleAlert, CircleCheck, CircleMinus, Copy, Check } from "lucide-react";
 import { api } from "../services/api";
 import { useApp } from "../stores/appStore";
 import { useT, type TKey } from "../i18n";
@@ -20,6 +20,7 @@ export default function StageOutput({ stage, version }: { stage: string; version
   const t = useT();
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const body = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!projectId) return;
@@ -32,7 +33,42 @@ export default function StageOutput({ stage, version }: { stage: string; version
   if (!data) return <div className="text-mute">…</div>;
   if (Object.keys(data).length === 0) return <div className="text-mute">{t("plan.v.none")}</div>;
   const View = VIEWS[stage];
-  return <div className="mt-2 rounded-lg border border-line bg-bg p-3">{View ? <View d={data} t={t} /> : <pre className="m-0 whitespace-pre-wrap text-mute">{JSON.stringify(data, null, 1).slice(0, 1500)}</pre>}</div>;
+  return (
+    <div className="mt-2 rounded-lg border border-line bg-bg p-3">
+      <CopyBar target={body} json={data} />
+      <div ref={body}>{View ? <View d={data} t={t} /> : <pre className="m-0 whitespace-pre-wrap text-mute">{JSON.stringify(data, null, 1).slice(0, 1500)}</pre>}</div>
+    </div>
+  );
+}
+
+/** Copy the result: the text as shown, or the full saved JSON (what Claude and the application actually stored). */
+function CopyBar({ target, json }: { target: React.RefObject<HTMLDivElement | null>; json: Data }) {
+  const t = useT();
+  const [done, setDone] = useState<"text" | "json" | null>(null);
+  async function copy(kind: "text" | "json") {
+    const text = kind === "json" ? JSON.stringify(json, null, 2) : (target.current?.innerText ?? "");
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const ta = document.createElement("textarea");  // fallback when the clipboard API is not allowed
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    setDone(kind);
+    window.setTimeout(() => setDone(null), 1800);
+  }
+  return (
+    <div className="mb-2 flex flex-wrap items-center justify-end gap-2">
+      {done && <span role="status" className="text-ok">{t("plan.copy.done")}</span>}
+      <button className="btn" onClick={() => void copy("text")}>{done === "text" ? <Check size={13} /> : <Copy size={13} />} {t("plan.copy.text")}</button>
+      <button className="btn" onClick={() => void copy("json")}>{done === "json" ? <Check size={13} /> : <Copy size={13} />} {t("plan.copy.json")}</button>
+    </div>
+  );
 }
 
 function Model({ prov, t }: { prov?: Data; t: T }) {
@@ -166,6 +202,56 @@ function Visual({ d, t }: { d: Data; t: T }) {
           </div>
         </>
       )}
+      {Array.isArray(plan.approval_requests) && plan.approval_requests.length > 0 && (
+        <div className="rounded-md border border-warn p-2">
+          <div className="font-semibold text-warn">{t("plan.v.conflicts", { n: plan.approval_requests.length })}</div>
+          {plan.approval_requests.map((r: Data, i: number) => <div key={i} className="mt-1">{r.reason}</div>)}
+        </div>
+      )}
+      {Array.isArray(plan.footage_report) && plan.footage_report.length > 0 && <FootageTable rows={plan.footage_report as Data[]} t={t} />}
+    </div>
+  );
+}
+
+/** Every footage file after planning: used (where, which voice sentences) or not used, and WHO decided it and why. */
+function FootageTable({ rows, t }: { rows: Data[]; t: T }) {
+  const [filter, setFilter] = useState<"all" | "used" | "unused" | "unusable">("all");
+  const [kind, setKind] = useState<"all" | "own" | "stock">("all");
+  const shown = rows.filter((r) => (filter === "all" || r.status === filter) && (kind === "all" || r.kind === kind));
+  const used = rows.filter((r) => r.status === "used").length;
+  const why = (r: Data): string => {
+    if (r.status === "used") return "";
+    const key = `plan.v.reason.${r.reason_code}` as TKey;
+    const text = t(key, { reason: r.reason ?? "" });
+    return text === key ? (r.reason ?? "") : text;
+  };
+  return (
+    <div className="mt-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-semibold">{t("plan.v.footageTitle", { used, total: rows.length })}</span>
+        {(["all", "used", "unused", "unusable"] as const).map((f) => <button key={f} className={`btn ${filter === f ? "btn-primary" : ""}`} onClick={() => setFilter(f)}>{t(`plan.v.f.${f}` as TKey)}</button>)}
+        <span className="text-mute">|</span>
+        {(["all", "own", "stock"] as const).map((k) => <button key={k} className={`btn ${kind === k ? "btn-primary" : ""}`} onClick={() => setKind(k)}>{k === "all" ? t("plan.v.f.all") : k === "own" ? "Own" : "Stock"}</button>)}
+      </div>
+      <div className="mt-1 max-h-72 overflow-auto rounded-md border border-line">
+        <table className="w-full border-collapse text-left">
+          <thead className="sticky top-0 bg-card2 text-mute">
+            <tr><th className="p-1">{t("plan.v.colFile")}</th><th className="p-1">{t("plan.v.colKind")}</th><th className="p-1">{t("plan.v.colStatus")}</th><th className="p-1">{t("plan.v.colWhere")}</th><th className="p-1">{t("plan.v.colSent")}</th><th className="p-1">{t("plan.v.colWhy")}</th></tr>
+          </thead>
+          <tbody>
+            {shown.map((r) => (
+              <tr key={r.part_id + r.clip_id} className="border-t border-line align-top">
+                <td className="max-w-[220px] break-all p-1" title={r.path}>{r.own_order ? `${r.own_order}. ` : ""}{r.file_name}</td>
+                <td className="p-1">{r.kind === "own" ? "Own" : "Stock"}</td>
+                <td className={`p-1 ${r.status === "used" ? "text-ok" : r.status === "unusable" ? "text-err" : "text-warn"}`}>{t(`plan.v.s.${r.status}` as TKey)}</td>
+                <td className="p-1">{(r.uses ?? []).map((u: Data) => <div key={u.shot_id}>{mmss(u.project_start_seconds)}–{mmss(u.project_end_seconds)}</div>)}</td>
+                <td className="p-1">{(r.uses ?? []).map((u: Data) => <div key={u.shot_id}>{u.sentences.length ? (u.sentences.length > 1 ? `${u.sentences[0]}–${u.sentences[u.sentences.length - 1]}` : u.sentences[0]) : "–"}</div>)}</td>
+                <td className="p-1">{why(r)}{r.decided_by && r.status !== "used" ? <span className="ml-1 text-mute">[{t(`plan.v.by.${r.decided_by}` as TKey)}]</span> : null}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

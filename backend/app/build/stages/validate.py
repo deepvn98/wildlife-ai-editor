@@ -135,18 +135,27 @@ def run(ctx: StageCtx) -> StageOutcome:
             z = vp["climax_zone"]
             own = [s for s in shots if s.get("kind") == "own"]
             outside = [s["shot_id"] for s in own if s["edited_part_start_seconds"] < z["start"] - 0.001 or s["edited_part_end_seconds"] > z["end"] + 0.05]
-            _check(checks, f"own_inside_climax_{p.part_id}", not outside, f"{label}: every Own clip lies inside the climax ({z['start']:.1f}-{z['end']:.1f} s)" if not outside else f"{label}: Own outside the climax: {outside[:5]}")
+            _check(checks, f"own_inside_climax_{p.part_id}", not outside, (f"{label}: no climax, no Own clips (Stock only)" if z.get("sentences") is None else f"{label}: every Own clip lies inside the climax ({z['start']:.1f}-{z['end']:.1f} s)") if not outside else f"{label}: Own outside the climax: {outside[:5]}")
             names = {o: n for o, n in aq.get("own_input_order", [])}
             orders = [s.get("own_order") for s in sorted(own, key=lambda s: s["edited_part_start_seconds"])]
             wrong = [s["shot_id"] for s in own if names.get(s.get("own_order")) != s["media_path"].replace(chr(92), "/").split("/")[-1]]
             ordered = orders == sorted(orders) and len(set(orders)) == len(orders) and not wrong
             _check(checks, f"own_order_{p.part_id}", ordered, f"{label}: the {len(own)} Own clips keep the order they were given" if ordered else f"{label}: the Own order differs from the input order ({orders}; mismatched {wrong[:3]})")
+            al = vp.get("own_alignment", [])
+            fr = 1.0 / vp.get("fps", scheduler.Config().fps)
+            early = [x["order"] for x in al if x["start_seconds"] < x["anchor_start_seconds"] - fr - EPS]
+            _check(checks, f"own_at_narration_{p.part_id}", not early, f"{label}: no Own clip starts before the sentence it illustrates" if not early else f"{label}: Own clips shown before their sentence: {early[:5]}")
+            after = [f"{x['order']} (sentence {x['anchor_sentence']}, {x['late_seconds']:.1f} s late)" for x in al if x["starts_after_its_sentence_ended"]]
+            if after:
+                _check(checks, f"own_after_sentence_{p.part_id}", False, f"{label}: Own clips that start only after their sentence ended: {', '.join(after[:5])}", warn=True)
+            n_rep, n_clips = len(vp.get("footage_report", [])), len(fa["clips"])
+            _check(checks, f"footage_report_{p.part_id}", n_rep == n_clips, f"{label}: every footage file is accounted for ({n_rep})" if n_rep == n_clips else f"{label}: the footage list has {n_rep} of {n_clips} files")
             kinds = {c["clip_id"]: c.get("kind") for c in fa["clips"]}
             badkind = [s["shot_id"] for s in shots if kinds.get(s["media_id"]) != s.get("kind")]
             _check(checks, f"source_kind_{p.part_id}", not badkind, f"{label}: every shot comes from a source labelled as it is used" if not badkind else f"{label}: wrong source label: {badkind[:5]}")
             u = vp["own_usage"]
             if not u["met"]:
-                _check(checks, f"own_usage_{p.part_id}", False, f"{label}: {u['own_used']} of {u['own_files']} Own files used ({u['percent']}%, target {u['target_percent']:g}%); unused: "
+                _check(checks, f"own_usage_{p.part_id}", False, f"{label}: {u['own_used']} of {u['own_files']} Own files used ({u['percent']}%; policy is 100%, whole clips in order); not in the plan: "
                        + "; ".join(f"{x['file_name']} ({x['reason']})" for x in u["unused"][:6]), warn=True)
         fps = vp.get("fps", scheduler.Config().fps)
         off = scheduler.check_frames([(f"{s['shot_id']} {k}", s[f"edited_part_{k}_seconds"]) for s in shots for k in ("start", "end")], fps, cfg.get("frame_tolerance", 1.0))

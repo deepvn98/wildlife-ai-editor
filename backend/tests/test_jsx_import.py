@@ -79,3 +79,60 @@ def test_the_panel_reports_where_it_placed_everything(tmp_path):
     d = run(tmp_path, [VOICE] + CLIPS, [])["result"]["data"]
     assert d["video_positions"] == [{"start": 4.0 * i, "end": 4.0 * i + 4.0} for i in range(3)]
     assert d["audio_positions"][0]["start"] == 0.0
+
+
+# ------------------------------------------------------------------ scale to fill the frame, exact ends, the seed clip
+def scenario(tmp_path, shots, seq_size=(1920, 1080), seq=None, **extra):
+    p = payload([])
+    p["shots"] = shots
+    if seq:
+        p["sequence"] = seq
+    f = tmp_path / "scenario.json"
+    f.write_text(json.dumps({"existing": [VOICE] + sorted({s["path"] for s in shots}), "refresh": False, "payload": p, "seqSize": list(seq_size), **extra}))
+    out = subprocess.run(["node", str(MOCK), str(JSX), str(f)], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    assert out.returncode == 0, out.stderr + out.stdout
+    return json.loads(out.stdout.strip().splitlines()[-1])
+
+
+def shot(i, w, h, length=4.0):
+    return {"shot_id": f"s{i}", "path": f"C:/footage/{i}.mp4", "source_in_seconds": 0.0, "source_out_seconds": length, "start_seconds": 4.0 * i, "end_seconds": 4.0 * i + length, "width": w, "height": h}
+
+
+def test_a_smaller_picture_is_scaled_to_cover_the_frame_and_a_matching_one_is_left_alone(tmp_path):
+    r = scenario(tmp_path, [shot(0, 1920, 1080), shot(1, 1280, 720), shot(2, 4096, 1716)], seq_size=(3840, 2160))
+    d = r["result"]["data"]
+    by_path = {c["path"]: c["value"] for c in r["calls"]["scales"]}
+    assert by_path["C:/footage/1.mp4"] == pytest.approx(300.0) and by_path["C:/footage/0.mp4"] == pytest.approx(200.0), "1080p in a 4K frame: 200%; 720p: 300%"
+    assert by_path["C:/footage/2.mp4"] == pytest.approx(max(3840 / 4096, 2160 / 1716) * 100), "a wide picture is scaled by its height and the sides are cropped by the frame: never stretched"
+    assert d["scale_applied"] == 3 and d["scale_skipped"] == 0 and d["sequence_size"] == {"width": 3840, "height": 2160}
+
+
+def test_a_picture_the_size_of_the_frame_is_not_touched_and_a_bigger_one_is_scaled_down_to_cover(tmp_path):
+    r = scenario(tmp_path, [shot(0, 1920, 1080), shot(1, 3840, 2160)], seq_size=(1920, 1080))
+    d = r["result"]["data"]
+    assert d["scale_native"] == 1 and d["scale_applied"] == 1
+    assert {c["path"]: c["value"] for c in r["calls"]["scales"]}["C:/footage/1.mp4"] == pytest.approx(50.0)
+
+
+def test_a_shot_without_a_picture_size_is_skipped_not_guessed(tmp_path):
+    r = scenario(tmp_path, [shot(0, None, None)])
+    d = r["result"]["data"]
+    assert d["scale_skipped"] == 1 and d["scale_applied"] == 0 and not r["calls"]["scales"]
+
+
+def test_the_end_of_a_shot_that_premiere_cut_short_is_set_back_to_the_plan(tmp_path):
+    r = scenario(tmp_path, [shot(0, 1920, 1080), shot(1, 1920, 1080)], shorten=0.0667, seq=None)
+    d = r["result"]["data"]
+    ends = [round(p["end"], 3) for p in d["video_positions"]]
+    assert ends == [4.0, 8.0] and d["ends_trimmed"] == 2 and d["ends_trim_failed"] == 0
+
+
+def test_when_the_end_cannot_be_set_the_panel_says_so_instead_of_pretending(tmp_path):
+    r = scenario(tmp_path, [shot(0, 1920, 1080)], shorten=0.0667, noTrim=True)
+    d = r["result"]["data"]
+    assert d["ends_trim_failed"] == 1 and d["ends_trimmed"] == 0 and any("end" in w.lower() or "ket thuc" in w for w in d["warnings"])
+
+
+def test_the_sequence_is_made_from_the_clip_the_plan_names(tmp_path):
+    r = scenario(tmp_path, [shot(0, 1920, 1080), shot(1, 3840, 2160)], seq={"fps": 30, "width": 3840, "height": 2160, "seed_path": "C:/footage/1.mp4"})
+    assert r["calls"]["seedPaths"] == ["C:/footage/1.mp4"], "not simply the first shot: its frame rate and size give the sequence its settings"

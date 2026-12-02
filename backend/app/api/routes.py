@@ -153,7 +153,7 @@ def get_media(project_id: str, request: Request):
 
 @router.post("/projects/{project_id}/segments", response_model=ProjectMediaStatus)
 def add_segment(project_id: str, body: SegmentAdd, request: Request):
-    return _media(request).add_segment(project_id, body.footage_folder, body.voice_over)
+    return _media(request).add_segment(project_id, body.footage_folder, body.voice_over, body.kind)
 
 
 # ---- footage sources (Own / Stock), the climax guide and the milestone-2 mode ----
@@ -208,7 +208,7 @@ def set_climax(project_id: str, segment_id: str, body: ClimaxSet, request: Reque
     from app.build.sentences import sentence_list
 
     sentences = sentence_list(request.app.state.pipeline.svc.paths(project_id), segment_id)
-    return _media(request).set_climax(project_id, segment_id, body.description, body.from_sentence, body.to_sentence, len(sentences) if sentences is not None else None, body.from_text, body.to_text)
+    return _media(request).set_climax(project_id, segment_id, body.description, body.from_sentence, body.to_sentence, len(sentences) if sentences is not None else None, body.from_text, body.to_text, body.no_climax)
 
 
 @router.post("/projects/{project_id}/segments/{segment_id}/climax/confirm", response_model=ProjectMediaStatus)

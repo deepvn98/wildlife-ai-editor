@@ -212,17 +212,14 @@ def test_the_own_chain_keeps_the_input_order_whatever_claude_lists(m2):
     assert o.counts()["action_sequence"] == 1
 
 
-def test_leaving_a_clip_out_keeps_the_others_in_order_and_states_the_reason(m2):
+def test_own_is_100_percent_claude_may_not_leave_a_clip_out(m2):
     o = m2
-    o.mp.setenv("FAKE_OWN_SKIP", "2")
+    o.mp.setenv("FAKE_OWN_SKIP", "2")  # the fake Claude tries to drop clip 2: the answer is rejected, nothing is dropped quietly
     add_stock(o, n=2)
     set_range(o)
-    assert o.run()["state"] == "done"
-    ap = action_plan(o)
-    assert [c["file_name"] for c in ap["own_chain"]] == ["clip0.mp4", "clip2.mp4"]
-    assert ap["unused_own"] == [{"order": 2, "clip_id": ap["unused_own"][0]["clip_id"], "file_name": "clip1.mp4", "reason": "It repeats the picture of the clip before it."}]
-    own = [s for s in plan(o)["shots"] if s["kind"] == "own"]
-    assert [s["own_order"] for s in sorted(own, key=lambda s: s["edited_part_start_seconds"])] == [1, 3]
+    assert o.run()["state"] == "failed"
+    err = o.stage("action_sequence")["error"]
+    assert "All Own clips are used" in json.dumps(err), err
 
 
 def test_an_unclear_own_order_stops_the_action_step_until_it_is_confirmed(m2):
@@ -238,7 +235,7 @@ def test_an_unclear_own_order_stops_the_action_step_until_it_is_confirmed(m2):
 
 
 # ------------------------------------------------------------------ 2c: the picture plan
-def test_the_own_chain_fills_the_climax_whole_and_stock_covers_the_rest(m2):
+def test_the_own_clips_start_at_their_sentences_whole_and_stock_fills_the_rest(m2):
     o = m2
     add_stock(o, n=3)
     set_range(o)
@@ -251,15 +248,27 @@ def test_the_own_chain_fills_the_climax_whole_and_stock_covers_the_rest(m2):
     assert [s["own_order"] for s in own] == [1, 2, 3] and len(own) == 3 and stock
     for s in own:  # whole clips, never trimmed, inside the climax
         assert s["verified_source_in_seconds"] == 0.0 and z["start"] - 1e-3 <= s["edited_part_start_seconds"] and s["edited_part_end_seconds"] <= z["end"] + 0.05
-    assert own[0]["edited_part_start_seconds"] == pytest.approx(z["start"], abs=0.05)
-    assert all(a["edited_part_end_seconds"] == pytest.approx(b["edited_part_start_seconds"], abs=0.001) for a, b in zip(own, own[1:])), "the clips run back to back"
+    tl = o.load(f"parts/{o.sid}/plans/voice_timeline.json")
+    maps = tl["speech_mappings"]  # one spoken stretch per sentence in this voice
+    al = vp["own_alignment"]
+    assert [x["anchor_sentence"] for x in al] == [3, 4, 5], "the fake Claude spreads the clips over the climax sentences, in order"
+    for s, x in zip(own, al):
+        assert s["anchor_sentence"] == x["anchor_sentence"]
+        assert s["edited_part_start_seconds"] == pytest.approx(maps[x["anchor_sentence"] - 1]["edited_start_seconds"], abs=0.05), "each clip starts where its sentence starts, not right after the clip before"
+    assert own[1]["edited_part_start_seconds"] - own[0]["edited_part_end_seconds"] > 1.0, "the narration is longer than the clip: the rest is free"
+    inside_stock = [s for s in stock if s.get("in_climax")]
+    assert inside_stock, "the free stretches between the Own clips are filled with Stock"
+    for s in inside_stock:
+        assert z["start"] - 1e-3 <= s["edited_part_start_seconds"] and s["edited_part_end_seconds"] <= z["end"] + 0.05
+        assert not any(o_["edited_part_start_seconds"] < s["edited_part_end_seconds"] - 0.01 and s["edited_part_start_seconds"] < o_["edited_part_end_seconds"] - 0.01 for o_ in own), "Stock never overlaps Own"
     clip_len = {c["clip_id"]: c["duration_seconds"] for c in o.load(f"parts/{o.sid}/analysis/footage_analysis.json")["clips"]}
     for s in own:
         assert s["verified_source_out_seconds"] == pytest.approx(clip_len[s["media_id"]], abs=0.05)
-    assert all(s["edited_part_end_seconds"] <= z["start"] + 0.05 or s["edited_part_start_seconds"] >= z["end"] - 0.05 for s in stock), "outside the climax only Stock"
+    assert all(s["edited_part_end_seconds"] <= z["start"] + 0.05 or s["edited_part_start_seconds"] >= z["end"] - 0.05 or s.get("in_climax") for s in stock), "outside the climax only Stock"
     assert vp["own_usage"]["own_used"] == 3 and vp["own_usage"]["percent"] == 100.0 and vp["own_usage"]["met"] and vp["own_usage"]["unused"] == []
     assert vp["own_usage"]["input_order"] == [[1, "clip0.mp4"], [2, "clip1.mp4"], [3, "clip2.mp4"]]
     assert vp["own_usage"]["plan_order"] == vp["own_usage"]["input_order"]
+    assert o.load(f"parts/{o.sid}/plans/gap_schedule.json")["decisions"] == [], "nothing had to grow: each clip fits before the next sentence"
 
 
 def test_stock_may_be_used_for_several_shots_and_own_only_once(m2):
@@ -303,15 +312,19 @@ def test_the_scheduler_stretches_the_climax_gaps_once_for_a_long_chain(m2):
     sched = o.load(f"parts/{o.sid}/plans/gap_schedule.json")
     ds = sched["decisions"]
     assert ds and all(d["stretched"] and d["role"] == "action_hold" and d["final_gap_seconds"] <= 30.0 + 1e-6 for d in ds)
-    own_total = sum(s["edited_part_end_seconds"] - s["edited_part_start_seconds"] for s in vp["shots"] if s["kind"] == "own")
-    assert len([s for s in vp["shots"] if s["kind"] == "own"]) == 9 and vp["own_usage"]["percent"] == 100.0
+    own = sorted((s for s in vp["shots"] if s["kind"] == "own"), key=lambda s: s["edited_part_start_seconds"])
+    no_time = [u for u in vp["own_usage"]["unused"] if u["reason"] == "no_time_in_climax"]
+    assert len(own) + len(no_time) == 9 and len(own) >= 6, "most of the chain fits once the gaps grow; the rest is named, never squeezed in"
+    assert [s["own_order"] for s in own] == list(range(1, len(own) + 1)), "in order, and the clips that stay out are the last ones"
+    types = {c["type"] for c in vp["conflicts"]}
+    assert ("own_no_time" in types) == bool(no_time) and all(c["detail"] for c in vp["conflicts"]), "every clash is reported with its reason (a supporting run of sentences does not let its gaps grow)"
     z = vp["climax_zone"]
-    assert z["end"] - z["start"] >= own_total - 0.1, "the climax now has room for the whole chain"
+    assert all(s["edited_part_end_seconds"] <= z["end"] + 0.05 for s in own)
     tl = o.load(f"parts/{o.sid}/plans/voice_timeline.json")
     assert tl["revision"] >= 2 and tl["render_status"] in ("final_rendered", "approved_rendered")
     sp = o.load(f"parts/{o.sid}/transcription/audio_alignment.json")["speech_intervals"]
     assert check_rendered_voice(tl, sp, 25.0, 1.0, deep=True)["verdict"] == "pass"
-    assert vp["own_usage"]["plan_order"] == vp["own_usage"]["input_order"]
+    assert vp["own_usage"]["plan_order"] == vp["own_usage"]["input_order"][:len(own)], "the placed clips are the first ones of the input order"
     # running the picture step again does not stretch twice
     before = tl["edited_duration_seconds"]
     assert o.run(force="visual_plan")["state"] == "done"
@@ -319,16 +332,25 @@ def test_the_scheduler_stretches_the_climax_gaps_once_for_a_long_chain(m2):
     assert o.states()["validate"] == "done"
 
 
-def test_the_extra_time_goes_to_the_gaps_the_pacing_step_marked_first(m2):
+def test_a_gap_grows_only_where_a_clip_overruns_and_just_before_its_sentence(m2):
     o = m2
-    o.mp.setenv("FAKE_HOLD", "30")  # pass B marks the gap after sentence 3 as a hold
-    add_own(o, n=2, secs=10)  # 5 clips, 35 s of Own: needs a little more than the climax has
+    o.mp.setenv("FAKE_ANCHORS", "1:3,2:4,3:5")
+    add_own(o, n=1, secs=14)  # clip0 (4 s), clip1 (6 s), clip2 (5 s), clip3 (14 s)
+    o.mp.setenv("FAKE_ANCHORS", "1:3,2:3,3:3,4:4")  # three clips on sentence 3 (15 s) and the next one on sentence 4: the gap before sentence 4 must grow
     add_stock(o, n=2)
     set_range(o, 3, 6)
-    assert o.run()["state"] == "done"
+    assert o.run()["state"] == "done", o.stage("validate")
+    vp = plan(o)
     ds = o.load(f"parts/{o.sid}/plans/gap_schedule.json")["decisions"]
-    pre = [d for d in ds if d["preferred"]]
-    assert pre and ds[0]["preferred"], "the marked hold is filled first, up to its limit, before any other gap is used"
+    assert len(ds) == 1 and ds[0]["stretched"] and ds[0]["final_gap_seconds"] <= 30.0 + 1e-6, "one gap grows: the one right before the sentence that has to wait for the clips"
+    al = vp["own_alignment"]
+    assert [x["anchor_sentence"] for x in al] == [3, 3, 3, 4]
+    assert al[3]["start_seconds"] == pytest.approx(al[3]["anchor_start_seconds"], abs=0.05) and al[3]["late_seconds"] == pytest.approx(0.0, abs=0.05), "the narration waited, the clip is not late"
+    assert al[1]["start_seconds"] == pytest.approx(al[0]["end_seconds"], abs=0.001) and al[2]["start_seconds"] == pytest.approx(al[1]["end_seconds"], abs=0.001), "clips that share a sentence follow each other"
+    tl = o.load(f"parts/{o.sid}/plans/voice_timeline.json")
+    from app.build.voice_check import check_rendered_voice
+    sp = o.load(f"parts/{o.sid}/transcription/audio_alignment.json")["speech_intervals"]
+    assert check_rendered_voice(tl, sp, 25.0, 1.0, deep=True)["verdict"] == "pass"
 
 
 def test_a_chain_that_cannot_fit_is_reported_not_shortened_or_reordered(m2):
@@ -339,7 +361,7 @@ def test_a_chain_that_cannot_fit_is_reported_not_shortened_or_reordered(m2):
     assert o.run()["state"] == "done"
     vp = plan(o)
     plan_o = o.load("plans/draft/master_editing_plan.json")
-    assert plan_o["approval_requests"] and plan_o["approval_requests"][0]["type"] == "own_chain_needs_more_time"
+    assert any(r["type"] == "own_no_time" for r in plan_o["approval_requests"])
     own = sorted((s for s in vp["shots"] if s["kind"] == "own"), key=lambda s: s["edited_part_start_seconds"])
     orders = [s["own_order"] for s in own]
     assert orders == sorted(orders) and orders == list(range(1, len(orders) + 1)), "the clips that fit are the first ones, in order: nothing is skipped to make room"
@@ -350,19 +372,18 @@ def test_a_chain_that_cannot_fit_is_reported_not_shortened_or_reordered(m2):
     assert any(c["id"].startswith("own_usage") and c["status"] == "warn" for c in report["checks"]) and report["summary"]["failed"] == 0
 
 
-def test_under_90_percent_is_a_warning_with_the_reasons_not_an_error(m2):
+def test_an_own_clip_that_does_not_fit_is_a_major_conflict_in_the_review_and_validation(m2):
     o = m2
-    o.mp.setenv("FAKE_OWN_SKIP", "1,3")
+    add_own(o, n=12, secs=10)
     add_stock(o, n=2)
-    set_range(o)
+    set_range(o, 3, 4)
     assert o.run()["state"] == "done"
     u = plan(o)["own_usage"]
-    assert u["own_used"] == 1 and u["percent"] < 90 and not u["met"] and [x["file_name"] for x in u["unused"]] == ["clip0.mp4", "clip2.mp4"] and all(x["reason"] for x in u["unused"])
+    assert u["target_percent"] == 100.0 and not u["met"] and u["unused"] and all(x["reason"] == "no_time_in_climax" for x in u["unused"])
     report = o.load("plans/draft/review_report.json")
-    assert any(c["id"].startswith("own_usage") and c["status"] == "warn" and "clip0.mp4" in c["detail"] for c in report["checks"]) and report["summary"]["failed"] == 0
+    assert any(c["id"].startswith("own_usage") and c["status"] == "warn" and "policy is 100%" in c["detail"] for c in report["checks"])
     review = o.load("plans/draft/sequence_review.json")
-    assert any(i["type"] == "own_usage" and i["severity"] == "warn" for i in review["issues"])
-    assert o.states()["execute"] == "done", "not a technical error: the build goes on"
+    assert any(i["type"] == "own_usage" and i["severity"] == "major" for i in review["issues"])
 
 
 def test_an_order_suggestion_from_claude_goes_to_the_review_and_changes_nothing(m2):
@@ -376,20 +397,20 @@ def test_an_order_suggestion_from_claude_goes_to_the_review_and_changes_nothing(
     assert any(i["type"] == "own_order_suggestion" and "Clip 3" in i["detail"] for i in review["issues"])
 
 
-def test_stock_inserts_in_the_climax_fit_only_in_the_slack_and_keep_the_own_order(m2):
+def test_nothing_is_forced_into_a_free_stretch_when_no_stock_fits_it(m2):
     o = m2
-    o.mp.setenv("FAKE_CLIMAX_STOCK", "1")
+    o.mp.setenv("FAKE_NO_STOCK_SHOTS", "1")
     add_stock(o, n=2)
     set_range(o, 3, 6)
     assert o.run()["state"] == "done"
     vp = plan(o)
     z = vp["climax_zone"]
-    inside = sorted((s for s in vp["shots"] if z["start"] - 1e-3 <= s["edited_part_start_seconds"] and s["edited_part_end_seconds"] <= z["end"] + 0.05), key=lambda s: s["edited_part_start_seconds"])
-    kinds = [s["kind"] for s in inside]
-    assert kinds[:3] == ["own", "stock", "own"], "the insert sits after the first Own clip"
-    assert [s["own_order"] for s in inside if s["kind"] == "own"] == [1, 2, 3]
-    assert vp["own_usage"]["stock_inserts_in_climax"] == {"proposed": 1, "placed": 1}
-    assert o.states()["validate"] == "done"
+    assert not [s for s in vp["shots"] if s["kind"] == "stock"]
+    free = [u for u in vp["unfilled_slots"] if u["window_id"].startswith("c")]
+    assert free and all(z["start"] - 1e-3 <= u["edited_part_start_seconds"] and u["edited_part_end_seconds"] <= z["end"] + 0.05 for u in free), "the video stays empty between the Own clips"
+    assert [s["own_order"] for s in vp["shots"] if s["kind"] == "own"] == [1, 2, 3]
+    pay = o.premiere.requests[-1][1]
+    assert [m["name"] for m in pay["markers"]].count("MISSING_FOOTAGE") >= len(free)
 
 
 def test_approximate_stock_is_marked_for_review(m2):
@@ -441,3 +462,25 @@ def test_a_legacy_project_does_not_see_any_of_it(w):
     assert w.run()["state"] == "done"
     assert "kind" not in w.load(f"parts/{w.sid}/plans/visual_plan.json")["shots"][0]
     assert w.load(f"parts/{w.sid}/plans/action_sequences.json").get("mode") is None
+
+
+def test_a_rest_part_with_no_climax_and_no_own_footage_builds_from_stock_only(m2):
+    o = m2
+    add_stock(o, n=2)
+    ids = [s["source_id"] for s in media(o)["sources"]]
+    o.c.put(f"/api/v1/projects/{o.pid}/segments/{o.sid}/sources/{ids[0]}", json={"kind": "stock"})  # nothing is Own any more
+    assert o.c.put(f"/api/v1/projects/{o.pid}/segments/{o.sid}/climax", json={"no_climax": True}).status_code == 200
+    assert media(o)["climax_provided"] and not media(o)["climax_ready"]
+    assert o.run()["state"] == "done", o.states()
+    vp = plan(o)
+    assert vp["climax_zone"]["sentences"] is None and vp["shots"] and all(s["kind"] == "stock" for s in vp["shots"])
+    assert action_plan(o)["own_chain"] == [] and vp["own_usage"]["own_files"] == 0
+
+
+def test_a_no_climax_part_that_has_own_footage_is_refused_before_claude_reads_it(m2):
+    o = m2
+    assert o.c.put(f"/api/v1/projects/{o.pid}/segments/{o.sid}/climax", json={"no_climax": True}).status_code == 200
+    assert o.run()["state"] == "failed"
+    err = o.stage("action_sequence")["error"]
+    assert err["code"] == "no_climax_has_own" and err["details"]["parts"], "the message names the part"
+    assert o.counts().get("action_sequence", 0) == 0, "Claude was not asked"

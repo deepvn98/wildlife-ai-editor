@@ -191,7 +191,8 @@ def compare_timestamps(planned: list[tuple[str, float]], actual: list[float], fp
     """Planned (label, seconds) against what was really placed, in order. Anything further than `tolerance_frames` frames away is a drift."""
     if len(planned) != len(actual):
         return {"ok": False, "count_mismatch": [len(planned), len(actual)], "drifts": [], "max_error_frames": None}
-    drifts = [{"label": lab, "planned": p, "actual": a, "error_frames": round(abs(p - a) * fps, 3)} for (lab, p), a in zip(planned, actual) if abs(p - a) * fps > tolerance_frames + EPS]
+    # the error is measured to a thousandth of a frame (33 microseconds at 30 fps): below that is float noise of the numbers Premiere reports, not a difference
+    drifts = [{"label": lab, "planned": p, "actual": a, "error_frames": round(abs(p - a) * fps, 3)} for (lab, p), a in zip(planned, actual) if round(abs(p - a) * fps, 3) > tolerance_frames + EPS]
     worst = max((abs(p - a) * fps for (_, p), a in zip(planned, actual)), default=0.0)
     return {"ok": not drifts, "count_mismatch": None, "drifts": drifts, "max_error_frames": round(worst, 3)}
 

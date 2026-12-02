@@ -1,23 +1,43 @@
-# Project-wide story grammar and narrative beats
+# Story understanding, narrative beats and handoff
 
-## Read ALL part scripts before visual planning
-Find: one unifying axis or central question; setting and constraint; characters and their goals; stakes; cause/effect; unresolved promises; action climax; structural/answer climax; resolution; emotional arc; rest beats; transition across part boundaries. Track recurring characters by *narrative label* and distinguish it from verified biological identity.
+## 1. Read everything first
+Read ALL part transcripts and the user's description before segmenting anything. Establish: the unifying axis or central question; setting and the natural
+constraints on survival; the characters or groups and what each wants; obstacles, actions, reactions and consequences; main thread versus side threads;
+the action climax versus the structural (answer) climax; rest points; part-to-part transitions; claims that remain unresolved. Do not invent events or
+causal links. Do not decide that two clips or scenes show the same animal because the species or the place is the same; use generic labels ("a lioness")
+unless an identity is verified.
 
-## Beat segmentation
-A beat is the smallest meaningful narrative action/change or sustained idea. It may contain many sentences and pauses. Mark `purpose`, `subject`, `action_or_claim`, `story_state_before`, `story_state_after`, `tension_level`, `audio_start/end`, `required_visuals`, `relation_to_prev/next`, and `source_transcript_span_ids`. Never split only because of punctuation or an arbitrary 5-second cap.
+## 2. Beats
+A beat is the smallest meaningful change of situation or sustained idea. It groups consecutive sentences (`start_segment`..`end_segment`, no gaps or
+overlaps). Never split by punctuation or by a fixed length. Use only the fields the story schema has:
 
-## Story handoffs
-- If one species/story leads to another, identify the *causal bridge* (resource, threat, habitat, consequence) where supported.
-- The last image of part N and the first image of part N+1 need a deliberate bridge: location, subject, action, theme or sound; do not reset narrative at the folder boundary.
-- Keep action climax and structural/answer climax distinct; allow aftermath and reflective space.
-- Distinguish factual observational statements from dramatic narration or speculation; visuals must not overclaim.
+| Need | Where to put it |
+|---|---|
+| Beat function | `pacing_class`: **narrative** = anticipation, stalking, action, aftermath, transition; **information** (biology, behaviour, a scientific explanation) = scientific_explainer; **atmospheric** (place, weather, observation) = establishing, observational, reflection |
+| What changes (narrative beats) | `action_or_claim`, written as "state before -> state after"; use `story_purpose` for why the beat is there |
+| Link to the previous beat | start `story_purpose` with `causal:`, `parallel:` (comparison, same theme) or `transition:` (no direct causal link), then one sentence. Call it causal only when the narration supports it |
+| Feeling and energy | `emotional_state`, `tension_level` |
+| Pictures the narration needs | `required_visuals` (see 4), `search_terms` |
 
-## Character and identity continuity
-Do not infer same animal from same species. Record visible identifiers (scars, markings, sex/age, group, setting) only if genuinely verified. When unknown, use generic 'a lioness' rather than asserting 'Yagi' or a continuous individual. Flag identity mismatch. Preserve spatial orientation, prey/predator relations, time of day and sequence of actions.
+Across parts, describe the bridge in `cross_part_bridges` only where the story supports one; the last image idea of part N and the first of part N+1 need a
+deliberate link (place, subject, action, theme or sound), not a reset at the file boundary. Keep the action climax and the structural climax distinct and
+leave room for aftermath. Separate observed fact from dramatic narration or speculation; the picture must never overclaim.
 
-## Project-wide narrative report
-Produce: logline, central question/thesis, part summaries, character/state ledger, cause/effect chain, action peak, structural peak, tension/rest map, cross-part bridge recommendations, uncertain claims requiring review.
+## 3. The user's climax
+When the stage input gives a user range, treat it as fixed. Still analyse the beats before, inside and after it to understand the build-up and the result.
+You may name a structural climax of the whole film, but never replace or reshape the user's action climax, and never stretch it to hold more footage.
+Only when `needs_range` is true and no user range exists: propose from/to sentence numbers that cover exactly the described action, with a rationale.
 
+## 4. Handoff to the picture skill
+The picture stage receives, per beat, only `text`, `pacing_class`, `required_visuals` and `search_terms` (plus the user's raw description and whether the beat is
+inside the climax). `story_purpose`, `action_or_claim` and the feeling fields do not reach it. Therefore write `required_visuals` so that it stands alone:
+- which subject is being introduced or is acting, and the picture it needs (place and group first, then individuals, when a new subject appears);
+- the action or state that changes, in the order the narration tells it;
+- scientific explanation, when the beat is one: what must be shown so it is not misleading;
+- every visual intent from the user's description that this beat covers, prefixed `user cue:`, even when the narration never mentions it (for example a
+  landscape detail the user wants seen). A user cue is an intent, never proof that such footage exists;
+- whether the beat needs continuous picture (an action that must not be cut away from) or can let the picture rest during a gap.
+Do not write a shot list or choose files.
 
-## IMPORTANT v4 beat timing
-First annotate beats on original source MP3 timestamps; then map them to the edited voice clock after new narration-free pauses are inserted. Preserve narrative beat identity across both clocks and across parts.
+## 5. Beat timing
+Annotate beats on the source voice first; the app maps them to the edited voice after gaps are inserted. Keep each beat's identity on both clocks.

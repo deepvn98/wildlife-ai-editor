@@ -135,14 +135,19 @@ def action_m2():
     parts = []
     for p in inp["parts"]:
         clips = []
+        sents = [x["n"] for x in p["climax"]["sentences"]]
+        kept = [c for c in p["own_clips"] if c["order"] not in skip]
+        forced = {int(k): int(v) for k, v in (x.split(":") for x in os.environ.get("FAKE_ANCHORS", "").split(",") if x)}
         for c in p["own_clips"]:
             keep = c["order"] not in skip
+            idx = kept.index(c) if keep else 0
+            anchor = (forced.get(c["order"]) or sents[min(len(sents) - 1, idx * len(sents) // max(1, len(kept)))]) if (keep and sents) else 0  # spread over the climax sentences, in order
             clips.append({"clip_id": c["clip_id"], "role": f"step {c['order']} of the action", "summary": f"Shows {c['subject']} ({c['action']}).", "include": keep,
-                          "unused_reason": "" if keep else "It repeats the picture of the clip before it."})
+                          "unused_reason": "" if keep else "It repeats the picture of the clip before it.", "anchor_sentence": anchor, "anchor_reason": "the narration of that sentence tells this step"})
         if os.environ.get("FAKE_OWN_SHUFFLE"):
             clips = clips[::-1]  # Claude lists them in another order: it must make no difference
         parts.append({"part_id": p["part_id"], "clips": clips, "stock_needs": [], "hold_suggestions": [], "note": "",
-                      "order_suggestion": os.environ.get("FAKE_ORDER_SUGGESTION", "")})
+                      "order_suggestion": os.environ.get("FAKE_ORDER_SUGGESTION", ""), "order_conflict": os.environ.get("FAKE_ORDER_CONFLICT", "")})
     return {"parts": parts}
 
 
@@ -170,14 +175,15 @@ def visual_m2():
         windows, cycle = [], 0
         for w in p["windows"]:
             shots, remaining = [], w["window_seconds"]
-            while stock and remaining >= 1.0 and not os.environ.get("FAKE_NO_STOCK_SHOTS"):
+            overflow = bool(os.environ.get("FAKE_STOCK_OVERFLOW"))  # Claude asks for more footage than the window can hold
+            while stock and (remaining >= 1.0 or (overflow and len(shots) < 4)) and not os.environ.get("FAKE_NO_STOCK_SHOTS"):
                 c = stock[cycle % len(stock)]
                 cycle += 1
                 seg = c["usable_segments"][0]
                 n = uses.get(c["clip_id"], 0)
                 uses[c["clip_id"]] = n + 1
                 a = round(seg["start_seconds"] + 1.0 * n, 2)  # the same file again, from a later part of it
-                take = round(min(2.5, remaining, seg["end_seconds"] - a), 2)
+                take = round(min(2.5, remaining if not overflow else 2.5, seg["end_seconds"] - a), 2)
                 if take < 0.5:
                     break
                 shots.append({"clip_id": c["clip_id"], "source_in_seconds": a, "source_out_seconds": round(a + take, 2), "match_type": "supporting", "fit": os.environ.get("FAKE_STOCK_FIT", "direct"),
@@ -190,11 +196,8 @@ def visual_m2():
                 entry["missing"] = {"subject": "a lioness", "scene_type": "wide establishing shot", "action": "resting in the shade", "setting": "dry savanna at midday"}
             windows.append(entry)
         entry = {"part_id": p["part_id"], "windows": windows}
-        if os.environ.get("FAKE_CLIMAX_STOCK") and stock and p["climax"]["stock_budget_seconds"] >= 1.0 and p["climax"]["own_chain"]:
-            c = stock[0]
-            seg = c["usable_segments"][0]
-            entry["climax_stock"] = [{"after_order": p["climax"]["own_chain"][0]["order"], "shot": {"clip_id": c["clip_id"], "source_in_seconds": seg["start_seconds"], "source_out_seconds": round(seg["start_seconds"] + 1.0, 2),
-                                                                                                  "match_type": "reaction", "fit": "direct", "reason": "The herd reacts.", "confidence": 0.8}}]
+        if os.environ.get("FAKE_STORY_CONFLICT"):
+            entry["story_conflicts"] = [os.environ["FAKE_STORY_CONFLICT"]]
         parts.append(entry)
     return {"parts": parts}
 
@@ -248,7 +251,19 @@ def review():
     return {"verdict": "acceptable", "summary": "A clean approach-to-pursuit sequence; the outcome is missing from the footage.", "issues": issues}
 
 
-answers = {"story_map": story, "pacing_pass_a": pacing, "pacing_pass_b": pacing, "footage_index": footage, "action_sequence": action, "visual_plan": visual, "sequence_review": review}
+def sfx_tags():
+    """Narration labels: a word list stands in for Claude's reading; every quote is a word copied from the beat text."""
+    words = {"herd": "HERD", "calls": "VOCALIZATION", "cub": "YOUNG", "eats": "FEEDING", "fight": "CONTACT"}
+    part = inp["parts"][0]
+    out = []
+    for b in part["beats"]:
+        low = b["text"].lower()
+        events = [{"event": ev, "state": "NEGATED" if ("no " + w) in low else "AFFIRMED", "confidence": 0.9, "species": [], "quote": w} for w, ev in words.items() if w in low]
+        out.append({"beat_id": b["beat_id"], "species": [], "events": events})
+    return {"parts": [{"part_id": part["part_id"], "beats": out}]}
+
+
+answers = {"story_sfx_tags": sfx_tags, "story_map": story, "pacing_pass_a": pacing, "pacing_pass_b": pacing, "footage_index": footage, "action_sequence": action, "visual_plan": visual, "sequence_review": review}
 if stage not in answers:
     reply(error=f"Unknown stage {stage}", status=400)
 reply(answers[stage]())

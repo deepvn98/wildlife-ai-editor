@@ -6,7 +6,8 @@ from pathlib import Path
 from typing import Any, Optional
 
 from app.build.skill import skill_dir, visual_skill_dir
-from app.build.store import Paths, read_optional
+from app.ai.claude_runner import ClaudeResult
+from app.build.store import Paths, fingerprint, read_optional
 from app.core.errors import AppError
 
 SKILL_VERSION_FALLBACK = "unknown"
@@ -142,6 +143,43 @@ def skill_text(*reference_files: str, visual: bool = False) -> str:
         elif name.startswith("visual:"):
             raise AppError("skill_missing", f"The visual sequence skill file {rel} is missing from the app ({vroot}).", 500)
     return "\n\n".join(chunks)
+
+
+def _part_cache_file(paths: Paths, stage: str, part_id: str) -> Path:
+    return paths.ai_calls.parent / "part_cache" / f"{stage}_{part_id}.json"
+
+
+def call_cached(svc, paths: Paths, stage: str, part_id: str, prompt: str, schema: dict, validate, timeout: float) -> tuple[ClaudeResult, bool]:
+    """One Claude call for ONE part. The accepted answer is saved under the exact prompt it was given for, so when a later part fails and the step is run again, the parts
+    that already succeeded are read from disk instead of asked again. A saved answer is used only if the prompt (skill, task and input), the model and the effort are
+    identical and it still passes the same validation. Returns (result, came_from_cache)."""
+    from app.storage.file_storage import write_json_atomic
+
+    model, effort = svc.runner.config(stage)
+    key = fingerprint([stage, model, effort, prompt])
+    f = _part_cache_file(paths, stage, part_id)
+    saved = read_optional(f)
+    if isinstance(saved, dict) and saved.get("key") == key and isinstance(saved.get("data"), dict):
+        try:
+            validate(saved["data"])
+            return ClaudeResult(data=saved["data"], model=model, effort=effort, elapsed_ms=0, cost_usd=0.0, attempts=0), True
+        except (ValueError, KeyError, TypeError):
+            pass
+    res = svc.runner.call(stage=stage, prompt=prompt, schema=schema, validate=validate, log_dir=paths.ai_calls, timeout=timeout)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    write_json_atomic(f, {"key": key, "data": res.data, "model": res.model, "effort": res.effort, "cost_usd": res.cost_usd, "attempts": res.attempts})
+    return res, False
+
+
+def clear_part_cache(paths: Paths, stage: str) -> None:
+    """The step finished: the saved per-part answers have done their job (a deliberate re-run must ask Claude again)."""
+    d = paths.ai_calls.parent / "part_cache"
+    if d.is_dir():
+        for f in d.glob(f"{stage}_*.json"):
+            try:
+                f.unlink()
+            except OSError:
+                pass
 
 
 def make_prompt(stage: str, task: str, input_obj: dict, *references: str, visual: bool = False) -> str:

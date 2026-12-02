@@ -1,25 +1,23 @@
-# Editorial Style and Documentary Rhythm
+# Editorial style and documentary rhythm
 
 ## Default profile
-`cinematic_wildlife`: naturalistic, patient, scientifically credible, narrative-driven. Reference BBC Earth for observational patience and image-led storytelling, National Geographic for clear stakes and character-driven tension, and *The Hunt* for behavioral buildup and spatially readable action. These are broad editorial reference points, not imitation directives or measured timing rules.
+`cinematic_wildlife`: naturalistic, patient, scientifically credible, narrative-driven. Broad reference points: BBC Earth (observational patience,
+image-led storytelling), National Geographic (clear stakes, character, consequence), *The Hunt* (behavioural build-up, readable action geography). They are
+inspirations, not imitation or measured timing.
 
-## Rhythmic modes
-- `establishing`: allow orientation and spatial scale, often wide shots and ambient sound.
-- `observation`: maintain an action through connected phrases; do not overcut.
-- `scientific_explanation`: prioritize comprehension and demonstrative imagery; avoid misleading illustration.
-- `anticipation`: build from observation, reactions, environmental cues; suspense may require a long shot rather than rapid cuts.
-- `action`: cut on motivated changes, preserve movement direction and animal geography; do not create fictitious pursuit through unrelated footage.
-- `aftermath`: let consequence register, allow natural sound and silence of narration.
-- `transition`: use a motivated visual or sound bridge between species, places and project parts.
+## Rhythm modes (`pacing_class`)
+- `establishing`: orientation and scale of place; allow time.
+- `observational`: stay with an activity through connected sentences; do not over-cut.
+- `scientific_explainer`: comprehension first; the picture must demonstrate, not mislead.
+- `anticipation` / `stalking`: build suspense from reactions and environmental cues; a long hold may serve better than fast cuts.
+- `action`: motivated change only; keep movement direction and animal geography legible; never imply a pursuit across unrelated footage.
+- `aftermath` / `reflection`: let the consequence register.
+- `transition`: a motivated bridge between species, places or parts.
 
-## Project-wide story rhythm
-Analyze action climax and structural/answer climax separately; plan rests and release between high-intensity passages. Avoid starting every part with a new establishing shot when action carries across the boundary. A part may end in unresolved tension and continue directly in the next. An inter-part pause is not automatic.
-
-## Three clocks
-1. Original voice source clock.
-2. Edited part clock (after added narration-free pauses).
-3. Global documentary clock (parts concatenated with approved boundary transitions).
-All shot timing and sound cues must use edited/global clocks, not original MP3 time after inserts.
+## Story rhythm
+Treat the action climax and the structural climax separately; plan rest and release after high intensity. Do not open every part with a new
+establishing idea when action carries across the boundary; a part may end in unresolved tension. A pause between parts is not automatic.
 
 ## Sound
-Voice intelligibility first; music/SFX are optional and selected only from indexed shared project folders. Silence of narration is not necessarily silence of ambience. Never use a fake roar, alarm call or impact as evidence of an event not present in the footage. Mark any suggested sound as `proposed` until sourced and approved.
+Voice intelligibility comes first. Music and SFX are optional and come from the indexed shared folders. Never use a fake call or impact as evidence of an
+event that is not in the footage.

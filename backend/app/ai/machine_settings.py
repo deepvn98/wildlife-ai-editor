@@ -30,6 +30,11 @@ def load() -> dict[str, Any]:
     claude.setdefault("cli_path", None)  # None = auto-detect
     claude.setdefault("model", "claude-sonnet-5-5")  # model used for the editing analysis
     claude.setdefault("effort", "medium")  # low | medium | high | xhigh | max
+    sfx = data.setdefault("sfx", {})
+    sfx.setdefault("library_path", None)  # the folder with the sound effects (read only, never changed)
+    sfx.setdefault("analysis_python", None)  # python.exe of the local analysis environment (torch, ultralytics, transformers); None = look in the usual places
+    sfx.setdefault("voice_gain_db", 10.0)  # the narration is set to this Volume > Level when the SFX are written (null = leave the narration alone); restored when the SFX are removed
+    sfx.setdefault("yolo_weights", None)  # yolov8s.pt; None = next to the analysis environment
     return data
 
 
@@ -41,4 +46,12 @@ def update_claude(**changes: Any) -> dict[str, Any]:
         return data["claude"]
 
 
-__all__ = ["load", "update_claude", "BOOTSTRAP_FILENAME"]
+def update_sfx(**changes: Any) -> dict[str, Any]:
+    with _lock:
+        data = load()
+        data["sfx"].update(changes)
+        write_json_atomic(_file(), data)
+        return data["sfx"]
+
+
+__all__ = ["load", "update_claude", "update_sfx", "BOOTSTRAP_FILENAME"]

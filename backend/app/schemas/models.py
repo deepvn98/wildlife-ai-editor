@@ -69,6 +69,7 @@ class ClimaxGuide(BaseModel):
     proposal_note: str = ""  # why Claude chose that range
     from_text: str = ""  # the first and the last sentence of the climax, copied by the user from the voice script. Matched exactly against the transcript once the voice is
     to_text: str = ""  # transcribed; together they ARE the range (the user's own, nothing to confirm, Claude is not asked)
+    no_climax: bool = False  # the user says this part has no climax (a rest section): it needs no guide and is built without a climax range
 
 
 class Segment(BaseModel):
@@ -170,6 +171,7 @@ class SharedMediaStatus(BaseModel):
 class SegmentAdd(BaseModel):
     footage_folder: str = Field(min_length=1)
     voice_over: Optional[str] = None
+    kind: FootageKind = "own"  # the label of this first footage folder: Own (already cut) or Stock (supporting library)
 
 
 class SegmentVoice(BaseModel):
@@ -200,6 +202,7 @@ class ClimaxSet(BaseModel):
     to_text: str = Field(default="", max_length=2000)
     from_sentence: Optional[int] = Field(default=None, ge=1)
     to_sentence: Optional[int] = Field(default=None, ge=1)
+    no_climax: bool = False
 
 
 class MediaModeSet(BaseModel):
@@ -315,7 +318,9 @@ class PipelineStage(BaseModel):
     detail: Optional[str] = None
     error: Optional[StageError] = None
     attempts: int = 0
+    started_at: Optional[str] = None  # when the LAST attempt started (UTC)
     finished_at: Optional[str] = None
+    duration_seconds: Optional[float] = None  # the last attempt, started to finished; None while it runs or when unknown
     has_output: bool = False
 
 

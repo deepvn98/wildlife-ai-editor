@@ -14,7 +14,7 @@ from app.build.store import fingerprint, read_optional
 from app.storage.file_storage import write_json_atomic
 from app.workspace.manager import now_iso
 
-PROMPT_VERSION = "pacing-3"
+PROMPT_VERSION = "pacing-4"
 PAUSE_TYPES = ["supporting_continuation", "breath", "information_absorption", "suspense", "story_transition"]
 MAX_GROUPED_SHARE = 0.6  # most boundaries must keep the full gap, otherwise the rule is only a suggestion
 MIN_GROUP_CHECK = 6  # below this many boundaries the share limit is not applied

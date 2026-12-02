@@ -1,0 +1,311 @@
+{
+  "version": 1,
+  "_about": "Species, sound events and placement rules of the automatic Sound Designer. Edit a copy at <machine data>/sfx/animal_rules.json to add a species folder, a filter or a rule: entries with the same id replace these, new ids are added, \"disabled\": true removes one. The Planner code does not need to change.",
+  "species_folders": {
+    "lion": "lion",
+    "cubs": "lion",
+    "buffalo": "buffalo",
+    "calf": "buffalo",
+    "wildebeest": "wildebeest",
+    "elephant": "elephant",
+    "zebra": "zebra",
+    "horse": "horse",
+    "hyena": "hyena",
+    "leopard": "leopard",
+    "cheetah": "cheetah",
+    "antelope": "antelope",
+    "bird": "bird",
+    "eagle": "bird",
+    "vultures": "bird",
+    "baboons": "baboon",
+    "hippo": "hippo",
+    "crocodile": "crocodile",
+    "wild dog": "wild_dog",
+    "dog": "dog",
+    "bear": "bear",
+    "goat": "goat",
+    "pig": "pig",
+    "fox": "fox",
+    "otter": "otter",
+    "owl": "bird"
+  },
+  "event_words": {
+    "_about": "The event of a file in a species folder comes from its NAME (first match wins: FEEDING, CONTACT, then VOCAL words, then OTHER; a name with none of them is a vocalization). OTHER is never placed automatically.",
+    "FEEDING": "eating|feeding|\\beat\\b|chew|crunch|gnaw|sloppy",
+    "CONTACT": "fight|bite|biting|attack|clash|scuffle|brawl",
+    "VOCAL": "call|roar|laugh|bark|howl|trump|bellow|grunt|scream|sceam|moo|meow|growl|snarl|squeal|bray|neigh|whoop|moan|squeak|bleat|caw|hoot",
+    "OTHER": "breath|snort|sniff|pant|drink|ambient|ambience|whin|lament|whimper|cartoon|whale",
+    "LOUD": "roar|trump|scream|sceam|bellow|snarl|howl"
+  },
+  "file_filters": {
+    "_about": "Per species: keep only file NAMES that match `include` and drop those that match `exclude` (a regex, case-insensitive). Used by every rule below.",
+    "buffalo": {
+      "include": "cow\\d"
+    },
+    "lion": {
+      "include": "call|roar",
+      "exclude": "cub"
+    },
+    "leopard": {
+      "exclude": "snow"
+    },
+    "hyena": {
+      "exclude": "reversed"
+    },
+    "antelope": {
+      "exclude": "crow|camel|deer"
+    },
+    "elephant": {
+      "exclude": "drink|shower"
+    },
+    "dog": {
+      "include": "bark|growl|snarl"
+    },
+    "wild_dog": {
+      "exclude": "growls close|coyote|wolf"
+    }
+  },
+  "rules": [
+    {
+      "id": "call",
+      "event": "VOCALIZATION",
+      "context": "PRESENCE",
+      "species": "*",
+      "skip_species": [
+        "bird"
+      ],
+      "min_p": 0.7,
+      "min_clip_s": 3.0,
+      "gap_s": 10.0,
+      "dt_s": 1.2,
+      "max_s": 6.0,
+      "min_dur_s": 0.8,
+      "cue_prefix": "CALL-{sp}",
+      "loud": "auto",
+      "by_species": {
+        "buffalo": {
+          "min_p": 0.8,
+          "min_clip_s": 4.0,
+          "max_s": null,
+          "min_dur_s": 0.5,
+          "cue_prefix": "BUF"
+        },
+        "lion": {
+          "gap_s": 15.0
+        }
+      },
+      "narration": {
+        "event": "VOCALIZATION",
+        "affirmed": {
+          "min_p": 0.5,
+          "min_clip_s": 2.0,
+          "gap_s": 5.0
+        },
+        "negated": "drop"
+      }
+    },
+    {
+      "id": "herd",
+      "event": "VOCALIZATION",
+      "context": "HERD",
+      "species": [
+        "buffalo",
+        "hyena",
+        "wildebeest",
+        "zebra",
+        "elephant",
+        "antelope",
+        "wild_dog"
+      ],
+      "min_nbox": 3.0,
+      "min_p": 0.7,
+      "min_clip_s": 3.0,
+      "gap_s": 4.0,
+      "max_per_clip": 3,
+      "min_spacing_s": 3.0,
+      "dt_s": 1.2,
+      "max_s": 3.0,
+      "min_dur_s": 0.8,
+      "cue_prefix": "HERD-{sp}",
+      "loud": false,
+      "narration": {
+        "affirm_events": [
+          "VOCALIZATION",
+          "HERD"
+        ],
+        "negate_events": [
+          "VOCALIZATION"
+        ],
+        "affirmed": {
+          "min_nbox": 2.0,
+          "min_p": 0.5,
+          "min_clip_s": 2.0,
+          "gap_s": 2.5,
+          "max_per_clip": 5,
+          "group_gap_s": 4.0,
+          "layer2_min_nbox": 2.0
+        },
+        "negated": "drop"
+      },
+      "layering": {
+        "_about": "A crowd is several different calls that start a second or two apart and overlap, on up to three tracks (the way the human edit does it). enabled=false restores one track, one call at a time. call_s: how long a call from a long recording plays (a short recording plays whole); about 4-5 s in the human edit, a reference not a rule.",
+        "enabled": true,
+        "max_layers": 3,
+        "layer2_min_nbox": 3.0,
+        "layer3_min_nbox": 4.0,
+        "layer3_needs_narration": true,
+        "first_dt_s": 0.4,
+        "group_gap_s": 6.0,
+        "max_groups_per_clip": 3,
+        "min_spacing_s": 3.0,
+        "stagger_s": [
+          [
+            0.0,
+            0.0
+          ],
+          [
+            1.0,
+            2.5
+          ],
+          [
+            2.5,
+            4.0
+          ]
+        ],
+        "call_s": [
+          2.5,
+          5.0
+        ],
+        "bed": {
+          "_about": "A crowd BED: one long recording of the species on ANIMALS through a herd SCENE (consecutive clips of one species that touch within max_gap_s), with the prominent calls on top of it on ANIMALS_2 / ANIMALS_3. A recording is a bed candidate when it is LONG: min_file_s (or min_file_named_s when its name also matches name_regex: group, pack, herd...), or when `files` names it for the species; `exclude` (regex on the name) removes recordings. A short recording is never stretched into a bed. The scene must be at least min_run_s long with min_nbox animals in the picture and the narration must not deny the sound. enabled=false: no beds. prefer: per species, recordings used first when they are in the library (wildebeest: call_1 and call_2, as in the human edit); the other candidates only when none of them is.",
+          "enabled": true,
+          "name_regex": "group|pack|herd|troop|colony|chorus|multiple|constant",
+          "files": {},
+          "min_file_s": 25.0,
+          "min_run_s": 8.0,
+          "min_nbox": 3.0,
+          "min_bed_s": 6.0,
+          "max_bed_s": 60.0,
+          "max_gap_s": 0.5,
+          "first_dt_s": 0.4,
+          "end_margin_s": 0.4,
+          "stagger_s": [
+            [
+              0.0,
+              1.0
+            ],
+            [
+              1.5,
+              3.0
+            ]
+          ],
+          "min_file_named_s": 12.0,
+          "exclude": [],
+          "prefer": {
+            "wildebeest": [
+              "call_1",
+              "call_2"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "open_mouth",
+      "event": "VOCALIZATION",
+      "context": "OPEN_MOUTH",
+      "species": [
+        "lion"
+      ],
+      "files": [
+        "Lion/Lion snarl_1.aac",
+        "Lion/Lion snarl_2.aac",
+        "Lion/Lion quick snarl_1.aac",
+        "Lion/Lion quick snarl_2.aac"
+      ],
+      "min_p": 0.28,
+      "min_s": 0.25,
+      "max_s": 2.4,
+      "min_dur_s": 0.8,
+      "cue_prefix": "SNARL",
+      "loud": true,
+      "priority": 1,
+      "narration": {
+        "event": "VOCALIZATION",
+        "negated": "keep_direct_evidence"
+      }
+    },
+    {
+      "id": "young",
+      "event": "VOCALIZATION",
+      "events": [
+        "VOCALIZATION",
+        "CONTACT"
+      ],
+      "context": "YOUNG",
+      "species": [
+        "lion",
+        null
+      ],
+      "file_species": "lion",
+      "include": "lion",
+      "young_words": "cub",
+      "threshold": 0.5,
+      "gap_s": 4.0,
+      "max_per_clip": 3,
+      "min_clip_s": 2.5,
+      "start_dt_s": 1.0,
+      "want_s": 3.0,
+      "long_file_s": 8.0,
+      "min_dur_s": 0.5,
+      "cue_prefix": "CUB",
+      "loud": "auto",
+      "narration": {
+        "event": "YOUNG",
+        "affirmed": {
+          "min_score": 0.35
+        },
+        "absent": "verified_only",
+        "unknown": "verified_only",
+        "negated": "drop",
+        "verified_min_score": null,
+        "_about": "No young-animal detector has been verified yet (a score of 0.88 was seen on a clip with no cubs), so without narration support the cue is not placed. Set verified_min_score once a detector is validated."
+      }
+    }
+  ],
+  "candidate_events": {
+    "FEEDING": {
+      "min_species_p": 0.6
+    },
+    "CONTACT": {
+      "min_species_p": 0.6
+    },
+    "_about": "Narration-only events: logged as candidates (never placed) until the picture analysis can show eating or contact."
+  },
+  "layers": {
+    "_about": "Volume > Level (dB as Premiere shows it) of the animal tracks. ANIMALS keeps -10 (loud calls) to -12 dB; ANIMALS_2 -15 dB; ANIMALS_3 between -15 and -18 dB (db is the default, min_db/max_db the range the mix guard may use). Everything here is configurable and meant to be judged by ear. bed_db: a crowd BED on ANIMALS (a long group recording under the calls); the mix guard may lower a bed down to bed_min_db.",
+    "ANIMALS": {
+      "normal_db": -12.0,
+      "loud_db": -10.0,
+      "bed_db": -12.0,
+      "bed_min_db": -18.0
+    },
+    "ANIMALS_2": {
+      "db": -15.0,
+      "min_db": -15.0,
+      "max_db": -15.0
+    },
+    "ANIMALS_3": {
+      "db": -16.5,
+      "min_db": -18.0,
+      "max_db": -15.0
+    }
+  },
+  "mix": {
+    "_about": "Guard for the sum of the layers that play at the same time (estimated from each file's measured peak and RMS plus its Level). It only ever lowers or drops the extra layers, never the ANIMALS track. ceiling_peak_dbfs: worst-case (all peaks together) sum may not pass this. max_stack_excess_db: the layered RMS sum may exceed the loudest single member by at most this. voice_margin_db: the layered RMS sum stays this far under the narration (after its Level) when the narration was measured.",
+    "ceiling_peak_dbfs": -3.0,
+    "max_stack_excess_db": 4.0,
+    "voice_margin_db": 6.0,
+    "step_db": 1.5
+  }
+}

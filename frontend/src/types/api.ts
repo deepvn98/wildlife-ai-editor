@@ -46,6 +46,7 @@ export interface ClimaxGuide {
   proposal_for: string;
   proposal_note: string;
   from_text: string;
+  no_climax: boolean;
   to_text: string;
 }
 export interface SegmentStatus {
@@ -83,8 +84,8 @@ export interface SentenceList {
   error: { code: string; message: string } | null;
 }
 export interface SharedMediaStatus { music: PathStatus[]; sfx: PathStatus[] }
-export type SharedKind = "music" | "sfx";
-export type DialogKind = "footage" | "voice" | "music" | "sfx";
+export type SharedKind = "sfx";
+export type DialogKind = "footage" | "voice" | "sfx";
 
 // ---- build (Wildlife Documentary Editor skill) ----
 export interface Capability { id: string; state: "ready" | "blocked" | "optional"; detail: string | null }
@@ -98,7 +99,7 @@ export type StageState = "done" | "stale" | "failed" | "interrupted" | "running"
 export interface StageError { code: string; message: string; details?: Record<string, unknown> | null }
 export interface PipelineStage {
   id: string; state: StageState; needs: string[]; detail: string | null;
-  error?: StageError | null; attempts?: number; finished_at?: string | null; has_output?: boolean;
+  error?: StageError | null; attempts?: number; started_at?: string | null; finished_at?: string | null; duration_seconds?: number | null; has_output?: boolean;
 }
 export interface PipelineStatus { stages: PipelineStage[]; running_task: TaskInfo | null; claude_model: string; claude_effort: string; claude_efforts?: Record<string, string> }
 export interface BuildPreflight {
@@ -149,6 +150,22 @@ export interface PremiereProject {
   rootItems: number;
 }
 
+// ---- Picture Lock ----
+export type PictureLockState = "Not Locked" | "Reading" | "Locked" | "Timeline Changed" | "Lock Failed";
+export interface PictureLockError { code: string; message: string; details?: Record<string, any> }
+export interface PictureLockInfo {
+  version: number; locked_at: string; project_path: string; project_name: string | null; sequence_name: string; sequence_id: string; fingerprint: string; previous_version: number | null;
+  fps: { num: number; den: number; text: string } | null;
+  counts: { video_clips: number; footage_clips: number; adjustment_layers: number; disabled_clips: number; footage_files: number; files_needing_analysis: number; files_unverified: number };
+  audio_tracks: number; app_managed_audio_tracks: number[]; covers: string[]; does_not_cover: string[];
+}
+export interface PictureLockCheck { result: "VALID" | "CHANGED" | "UNVERIFIABLE"; reasons: { code: string; message: string }[]; at: string; lock_version?: number; difference?: Record<string, any> }
+export interface PictureLockStatus {
+  state: PictureLockState; reading: { operation: string; since: string } | null; error: PictureLockError | null; failed_operation?: string; failed_at?: string;
+  lock?: PictureLockInfo; versions?: number[]; last_check?: PictureLockCheck; verification?: { verified: boolean; last_result: string; unverifiable_reasons: { code: string; message: string }[] | null }; limits: string[];
+}
+export interface PictureLockResult { ok: boolean; operation: string; error?: PictureLockError; lock_version?: number; unchanged_from_previous?: boolean; verify?: PictureLockCheck; status: PictureLockStatus }
+
 // ---- projects ----
 export interface ProjectSummary {
   project_id: string;
@@ -176,3 +193,24 @@ declare global {
     };
   }
 }
+
+export interface SfxPlanInfo {
+  version: number; created_at: string; lock_version: number; current: boolean;
+  stats: { clips: number; clips_analysed: number; scenes: number; water_scenes: number; cues: Record<string, number>; seconds: Record<string, number>; analysis_failed?: number };
+  notes: string[]; gaps: { layer: string; need: string[]; why: string }[]; skipped_count: number; skipped_sample: { role: string; start: number; end: number; why: string }[]; limits: string[];
+}
+export interface SfxVoice { enabled: boolean; gain_db?: number; clips?: number; of?: number; note?: string; error?: string; failed?: { reason: string }[] }
+export interface SfxApplied { voice?: SfxVoice; applied_at: string; plan_version: number; clips_in_premiere: number; clips_expected: number; picture_still_valid: boolean; saved: boolean; created_tracks: number }
+export interface SfxStatus {
+  ready: boolean; problems: { code: string; message: string }[]; settings: { library_path: string | null; analysis_python: string | null; yolo_weights: string | null }; roles: string[]; prefix: string;
+  locked: boolean; lock?: { version: number; fingerprint: string; footage_clips: number; analysed_clips: number; estimated_analysis_minutes: number };
+  plan?: SfxPlanInfo; applied?: SfxApplied; job?: TaskInfo;
+  narration?: SfxNarration;
+}
+
+export interface SfxNarration {
+  parts: Record<string, { state: "present" | "missing" | "stale"; why?: string; events?: number }>; present: number; total: number; complete: boolean;
+  last_plan?: { used: boolean; covered_seconds: number; parts: Record<string, { tags: string; voice: string; why: string; covered_seconds?: number }>; effects: { kept: number; added: number; removed: number }; candidates: number; dropped: number };
+}
+
+export interface SfxSettingsInfo { library_path: string | null; analysis_python: string | null; yolo_weights: string | null; problems: { code: string; message: string }[]; voice_gain_db: number | null }

@@ -10,7 +10,7 @@
 - [ ] All transcripts read before project-wide story map and local editing.
 - [ ] Beats group meaning/actions, not automatically one sentence each.
 - [ ] Action climax and structural/answer climax separately tracked; rests and cross-part bridges considered.
-- [ ] New pauses are **proposed deliberately**, not copied from existing gaps or added after every period.
+- [ ] Gaps follow the total-gap rule (`voice-pacing.md`): full gap at safe sentence boundaries, shorter only for grouped supporting sentences or rests, longer only by action hold within the backend limit; existing silence never shortened.
 - [ ] Pause anchor acoustically safe; no chopped words/phonemes, clipped tails or unnatural breath breaks.
 - [ ] `existing_gap_seconds` distinct from `additional_pause_seconds`; total duration arithmetic correct.
 - [ ] Two-pass process documented: story-first and footage-refined.

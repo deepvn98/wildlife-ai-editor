@@ -1,6 +1,8 @@
-# Wildlife Documentary AI Editor v4.0 — Claude Skill
+# Wildlife Documentary AI Editor v4.1 — Claude Skill
 
 ## What changed
+v4.1 narrows this skill to story understanding, narrative beats and voice pacing (picture planning belongs to `wildlife-visual-sequence-planner`), keeps the user-locked climax range as a hard constraint, and states the gap rule as a TOTAL gap (default 5.5 s) per sentence boundary. Older text about pause budgets and exploration ranges is gone.
+
 **Continuous original MP3s are not considered finished narration pacing.** Each part's voice is transcribed automatically, then the editor designs *new* narration-free intervals in two passes: story-first, footage-informed. The final visual plan is timed to the revised voice timeline, not the original continuous MP3. Original voice files are never overwritten.
 
 ## Install in existing app repository
@@ -10,7 +12,7 @@ Copy the entire `wildlife-documentary-editor-v4` folder to `.claude/skills/wildl
 Existing UI: ordered 1..N parts; each part has one selected MP3/WAV and one primary footage folder; project-wide music and SFX folders. **No script field required.** Use the saved project state; do not ask the user to re-enter file paths.
 
 ## Process
-Preflight → real ASR per MP3 → all-part story map → narrative beats → source speech/alignment → propose additional pauses (pass A) → analyze real footage → refine pauses (pass B) → non-destructive edited voice timeline → visual plan → music/SFX suggestions → continuity/quality gates → user review → optional approved Premiere execution.
+Preflight → real ASR per MP3 → all-part story map → narrative beats → source speech/alignment → group sentence boundaries under the total-gap rule (pass A) → analyze real footage → retune grouped gaps (pass B) → non-destructive edited voice timeline → visual plan → music/SFX suggestions → continuity/quality gates → user review → optional approved Premiere execution.
 
 ## Files
 - `SKILL.md`: authoritative workflow.

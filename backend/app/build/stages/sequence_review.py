@@ -18,7 +18,7 @@ from app.core.errors import AppError
 from app.storage.file_storage import write_json_atomic
 from app.workspace.manager import now_iso
 
-PROMPT_VERSION = "seqreview-4"
+PROMPT_VERSION = "seqreview-5"
 ISSUE_TYPES = ["action_jump", "repeated_shot", "broken_flow", "illogical_outcome", "false_causality", "screen_direction", "missing_bridge", "narration_mismatch", "pacing", "strength"]
 SEVERITY = ["major", "warn", "info"]
 VERDICTS = ["good", "acceptable", "needs_work"]
@@ -39,6 +39,11 @@ TASK = """Review the finished picture edit as a whole, like a picture editor wat
 (with its action sequence, phase, screen direction, energy, what happens in it, the narration of its beat and how it was meant to connect to the shot
 before) and every EMPTY slot (footage that does not exist). `silent_gaps` are the narration-free intervals. `mechanical_findings` are problems that
 code has already proven; do not repeat them, but you may build on them.
+Each shot lists `sentences`: the narration sentences playing under it (number, start and end in seconds, text). Check every shot against them: a picture that shows an outcome,
+a detail or an action BEFORE the voice tells it (a result before its cause, a detail before the sentence that mentions it) is a `narration_mismatch` (major when it gives the story away),
+and an Own clip shown before its sentence is one too. `during_silence` true means no sentence plays under the shot. If a shot has neither `sentences` nor `during_silence` (an older plan), say the check could not be made for it; do not claim it passed.
+Also look at the visual grammar: a new subject or place opened with a close or detail shot before a wide or medium one, runs of look-alike shots (same file or moment, same size and angle),
+alternating shot families without a reason, and a cut that ignores the previous shot's size, angle or direction. Report these as `broken_flow` or `repeated_shot` (info or warn).
 Report only what the data supports: jumps in action, repeated shots, broken flow, outcomes that do not follow, false cause-and-effect between shots
 that may not be one event, unmotivated direction reversals, missing linking shots, shots that contradict the narration, pacing problems.
 - Cite the shot_ids concerned (real ids only). Give a concrete suggestion for each issue.
@@ -198,17 +203,53 @@ def check_cuts(ctx: StageCtx, shots_by_part: dict[str, list[dict]], beats_by_par
     return found, results
 
 
+def grammar_findings(part_id: str, shots: list[dict]) -> list[dict]:
+    """Visual-grammar checks the code can prove from the plan (Stock and Own alike): look-alike neighbours, long runs of one shot size, and a close shot that opens a new subject."""
+    out: list[dict] = []
+    for a, b in zip(shots, shots[1:]):
+        if a["media_id"] == b["media_id"] and a.get("kind") == "stock" == b.get("kind"):
+            lo, hi = float(a["verified_source_in_seconds"]), float(a["verified_source_out_seconds"])
+            lo2, hi2 = float(b["verified_source_in_seconds"]), float(b["verified_source_out_seconds"])
+            if lo2 < hi + 0.5 and lo < hi2 + 0.5:  # overlapping or within half a second of each other
+                out.append({"type": "repeated_shot", "severity": "warn", "part_id": part_id, "shot_ids": [a["shot_id"], b["shot_id"]],
+                            "detail": f"Two neighbouring Stock shots come from the same moment of {str(a.get('media_path', '')).replace(chr(92), '/').split('/')[-1]} ({lo:.1f}-{hi:.1f} s and {lo2:.1f}-{hi2:.1f} s): the cut shows almost the same picture.",
+                            "suggestion": "Use a different part of the file, another file, or one longer shot."})
+    run: list[dict] = []
+    for s in shots + [None]:
+        if s is not None and s.get("shot_type") and s["shot_type"] != "unknown" and run and run[-1]["shot_type"] == s["shot_type"]:
+            run.append(s)
+            continue
+        if len(run) >= 4:
+            out.append({"type": "broken_flow", "severity": "info", "part_id": part_id, "shot_ids": [x["shot_id"] for x in run],
+                        "detail": f"{len(run)} shots in a row are all '{run[0]['shot_type']}' shots: little variety of shot size.",
+                        "suggestion": "Change shot size or angle somewhere in the run, unless the repetition is deliberate (one family of one action)."})
+        run = [s] if s is not None and s.get("shot_type") and s["shot_type"] != "unknown" else []
+    seen: set[str] = set()
+    for s in shots:  # a close or detail shot as the first picture of a subject
+        subj = str(s.get("subject") or "").strip().lower()
+        if subj and subj not in seen and s.get("shot_type") in ("close", "detail"):
+            out.append({"type": "broken_flow", "severity": "info", "part_id": part_id, "shot_ids": [s["shot_id"]],
+                        "detail": f"The first picture of '{s['subject']}' is a {s['shot_type']} shot: the subject and the place are not established before it.",
+                        "suggestion": "Open with a wide or medium shot of the same subject, unless the story begins on the detail on purpose."})
+        if subj:
+            seen.add(subj)
+    return out
+
+
 def own_stock_findings(part_id: str, vp: dict, aq: dict) -> list[dict]:
     """What the plan itself proves about Own and Stock: the use of the Own files, the order suggestion, Stock that needs review, the footage still missing."""
     out: list[dict] = []
     u = vp.get("own_usage", {})
     if u and not u.get("met", True):
-        out.append({"type": "own_usage", "severity": "warn", "part_id": part_id, "shot_ids": [],
-                    "detail": f"{u['own_used']} of {u['own_files']} Own files are used ({u['percent']}%, the aim is {u['target_percent']:g}%). Unused: " + "; ".join(f"{x['file_name']} ({x['reason']})" for x in u["unused"]),
-                    "suggestion": "Check each reason. No clip is forced into a place where it would show the wrong thing."})
+        out.append({"type": "own_usage", "severity": "major", "part_id": part_id, "shot_ids": [],
+                    "detail": f"Own policy is 100% (whole clips, in order, in the climax): {u['own_used']} of {u['own_files']} Own files are used ({u['percent']}%). Not in the plan: " + "; ".join(f"{x['file_name']} ({x['reason']})" for x in u["unused"]),
+                    "suggestion": "Decide: lengthen the climax range, raise the gap limit, check the order, or fix an unusable clip. No clip was dropped silently and none was moved or shortened to fit."})
     if aq.get("order_suggestion", "").strip():
         out.append({"type": "own_order_suggestion", "severity": "info", "part_id": part_id, "shot_ids": [], "detail": "About the order of the Own clips (not changed): " + aq["order_suggestion"].strip(),
                     "suggestion": "The order is yours to decide; the plan keeps it."})
+    for cf in vp.get("conflicts", []):  # what the picture step could not place right, in its own words
+        out.append({"type": cf["type"], "severity": "major" if cf["severity"] == "major" else "warn", "part_id": part_id, "shot_ids": [], "detail": cf["detail"],
+                    "suggestion": "Nothing was reordered or shown early to hide it. Decide on the Own order, the climax range or the gap limit."})
     weak = [s["shot_id"] for s in vp["shots"] if s.get("kind") == "stock" and (s.get("fit") == "approximate_needs_review" or float(s.get("confidence", 1)) < 0.6)]
     if weak:
         out.append({"type": "stock_to_review", "severity": "info", "part_id": part_id, "shot_ids": weak, "detail": f"{len(weak)} Stock shot(s) are approximate or uncertain.", "suggestion": "Look at them and replace if needed."})
@@ -231,17 +272,19 @@ def run(ctx: StageCtx) -> StageOutcome:
         tl = common.require_json(paths.voice_timeline(p.part_id), "voice timeline")
         beats = {b["beat_id"]: b for b in common.require_json(paths.beats(p.part_id), "story beats")["beats"]}
         shots = sorted(vp["shots"], key=lambda s: s["edited_part_start_seconds"])
+        timeline = vp.get("sentence_timeline", [])
         shots_all[p.part_id] = {s["shot_id"] for s in shots}
         shots_by_part[p.part_id] = shots
         beats_by_part[p.part_id] = beats
         for f in mechanical_findings(p.part_id, shots, aq["sequences"], legacy=aq.get("mode") != "milestone2"):
             issues.append({**f, "source": "code"})
         if aq.get("mode") == "milestone2":
-            for f in own_stock_findings(p.part_id, vp, aq):
+            for f in own_stock_findings(p.part_id, vp, aq) + grammar_findings(p.part_id, shots):
                 issues.append({**f, "source": "code"})
         items: list[dict[str, Any]] = [{
             "shot_id": s["shot_id"], "start_seconds": s["edited_part_start_seconds"], "end_seconds": s["edited_part_end_seconds"], "beat_id": s["beat_id"],
-            "narration": beats[s["beat_id"]]["text"][:220], "sequence_id": s["sequence_id"], "phase": s["phase"], "role": s["sequence_role"], "screen_direction": s["screen_direction"],
+            "narration": (beats[s["beat_id"]]["text"][:220] if not timeline else ""), "during_silence": bool(timeline) and not s.get("sentences"), "sentences": [{"n": t["n"], "start": t["start"], "end": t["end"], "text": t["text"][:200]} for t in timeline if t["n"] in s.get("sentences", [])],
+            "kind": s.get("kind"), "shot_type": s.get("shot_type"), "sequence_id": s["sequence_id"], "phase": s["phase"], "role": s["sequence_role"], "screen_direction": s["screen_direction"],
             "energy": s["energy"], "what_happens": s["moment_description"], "match_type": s["match_type"], "continuity_with_previous": s["continuity_with_previous"],
         } for s in shots]
         items += [{"empty_slot": True, "start_seconds": u["edited_part_start_seconds"], "end_seconds": u["edited_part_end_seconds"], "beat_id": u["beat_id"], "missing_phases": u.get("missing_phases", [])}

@@ -4,6 +4,9 @@ import { api } from "../services/api";
 import { useApp } from "../stores/appStore";
 import { EmptyState, PageHeader, basename } from "../components/ui";
 import StageOutput, { mmss } from "../components/StageViews";
+import { Elapsed, fmtDuration } from "../components/Elapsed";
+import PictureLockCard from "../components/PictureLockCard";
+import AutoSfxCard from "../components/AutoSfxCard";
 import { useT, type TKey } from "../i18n";
 import type { BuildPreflight, Capability, PartTranscriptStatus, PipelineStage, PreflightPart, StageState, TaskInfo, TranscriptDetail } from "../types/api";
 
@@ -63,6 +66,8 @@ function Report({ report, t }: { report: BuildPreflight; t: T }) {
     <div className="flex max-w-4xl flex-col gap-4">
       <SkillLine report={report} t={t} />
       <RunPanel t={t} />
+      <PictureLockCard />
+      <AutoSfxCard />
       <Stages report={report} t={t} />
       <Inputs report={report} t={t} />
       <Tools caps={report.capabilities} t={t} />
@@ -132,7 +137,7 @@ function errorText(e: { code: string; message: string; details?: Record<string, 
   const d = e.details ?? {};
   let when = "";
   if (typeof d.resets_at_epoch === "number") when = ` (${language === "vi" ? "đặt lại lúc" : "resets at"} ${new Date(d.resets_at_epoch * 1000).toLocaleTimeString(language === "vi" ? "vi-VN" : "en-US", { hour: "2-digit", minute: "2-digit" })})`;
-  const text = t(key, { msg: e.message, reason: String(d.reason ?? e.message), list: failedChecks(d) || e.message, name: String(d.open_project ?? "?"), when });
+  const text = t(key, { msg: e.message, reason: String(d.reason ?? e.message), list: failedChecks(d) || e.message, name: String(d.open_project ?? "?"), parts: Array.isArray(d.parts) ? d.parts.join(", ") : "", when });
   return text === key ? t("plan.err.generic", { msg: e.message }) : text;
 }
 
@@ -154,6 +159,7 @@ function Stages({ report, t }: { report: BuildPreflight; t: T }) {
   const active = !!task && (task.state === "queued" || task.state === "running");
   const stages: PipelineStage[] = pipeline?.stages ?? report.stages.filter((s) => s.id !== "preflight");
   const execDone = stages.find((s) => s.id === "execute")?.state === "done";
+  const totalSeconds = stages.reduce((n, s) => n + (s.duration_seconds ?? 0), 0);
   const rows: PipelineStage[] = [{ id: "preflight", state: "done", needs: [], detail: null }, ...stages];
 
   function redo(s: PipelineStage) {
@@ -164,7 +170,7 @@ function Stages({ report, t }: { report: BuildPreflight; t: T }) {
   return (
     <section className="card p-3">
       <h2 className="m-0 text-[14px] font-semibold">{t("plan.stages")}</h2>
-      <p className="m-0 mb-2 text-mute">{t("plan.stagesNote2")}</p>
+      <p className="m-0 mb-2 text-mute">{t("plan.stagesNote2")}{totalSeconds > 0 && <span> · {t("plan.timeTotal")} {fmtDuration(totalSeconds)}</span>}</p>
       <ol className="m-0 flex list-none flex-col gap-2 p-0">
         {rows.map((s, i) => {
           const Icon = s.state === "done" ? CircleCheck : s.state === "failed" || s.state === "blocked" ? CircleMinus : s.state === "running" ? Loader2 : s.state === "interrupted" || s.state === "stale" ? CircleAlert : CircleDashed;
@@ -181,6 +187,8 @@ function Stages({ report, t }: { report: BuildPreflight; t: T }) {
                 {s.error && <span role="alert" className="block text-err">{errorText(s.error, t, language)}</span>}
                 {s.state === "blocked" && <span className="block text-err">{s.detail}</span>}
                 {(s.attempts ?? 0) > 1 && <span className="block text-mute">{t("plan.attempts", { n: s.attempts ?? 0 })}</span>}
+                {s.state === "running" && s.started_at && <span className="block text-mute">{t("plan.timeRunning")} <Elapsed since={s.started_at} /></span>}
+                {s.state !== "running" && s.duration_seconds != null && <span className="block text-mute">{t("plan.time")} {fmtDuration(s.duration_seconds)}</span>}
                 <span className="mt-1 flex flex-wrap gap-2">
                   {canRetry && <button className="btn btn-primary" onClick={() => void runPipeline()}><RotateCcw size={13} /> {t("plan.btn.retry")}</button>}
                   {canRedo && <button className="btn" onClick={() => redo(s)}><CirclePlay size={13} /> {t("plan.btn.redo")}</button>}
@@ -210,7 +218,7 @@ function Inputs({ report, t }: { report: BuildPreflight; t: T }) {
         {report.parts.map((p) => <PartRow key={p.part_id} part={p} t={t} />)}
       </div>
       <p className="mb-0 mt-2 text-mute">
-        {t("plan.totals", { voice: mmss(report.total_voice_seconds), music: report.music_folders, sfx: report.sfx_folders })}
+        {t("plan.totals", { voice: mmss(report.total_voice_seconds), sfx: report.sfx_folders })}
       </p>
     </section>
   );

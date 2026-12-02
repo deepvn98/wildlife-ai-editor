@@ -7,8 +7,6 @@ import Projects from "./pages/Projects";
 import Settings from "./pages/Settings";
 import PremiereConnection from "./pages/PremiereConnection";
 import PlanPage from "./pages/PlanPage";
-import { AiWorkspace } from "./pages/Placeholders";
-import { LibraryPage, SegmentsPage, SharedPage } from "./pages/MediaPages";
 import { useT } from "./i18n";
 
 export default function App() {
@@ -39,12 +37,7 @@ export default function App() {
     <AppShell>
       {page === "dashboard" && <Dashboard />}
       {page === "projects" && <Projects />}
-      {page === "library" && <LibraryPage />}
-      {page === "segments" && <SegmentsPage />}
       {page === "plan" && <PlanPage />}
-      {page === "music" && <SharedPage kind="music" />}
-      {page === "sfx" && <SharedPage kind="sfx" />}
-      {page === "ai" && <AiWorkspace />}
       {page === "premiere" && <PremiereConnection />}
       {page === "settings" && <Settings />}
     </AppShell>

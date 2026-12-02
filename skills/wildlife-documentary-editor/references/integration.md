@@ -9,7 +9,7 @@ Locate actual project manifest, part ordering, selected voice, footage folder, s
 - `AlignmentService`: source word/phrase alignment and safe cut boundaries.
 - `StoryAnalysisService`: read every part transcript before segment planning.
 - `NarrativeBeatService`: beats and global story arc.
-- `VoicePacingPlanner`: **Pass A** semantic pause proposals, project budget.
+- `VoicePacingPlanner`: **Pass A** story-first grouping of sentence boundaries under the total-gap rule (`voice-pacing.md`).
 - `FootageIndexService`: FFprobe, thumbnails, real action/subclip evidence.
 - `VoicePacingRefiner`: **Pass B** revise pauses using actual footage and continuity.
 - `VoiceTimelineBuilder`: non-destructive source→edited mapping, audio preview/render via real tooling.

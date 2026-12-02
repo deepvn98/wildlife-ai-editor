@@ -5,7 +5,12 @@ date), so nothing the user already edited is overwritten. Premiere's own answer 
 placed fewer clips than planned, the stage fails instead of claiming success.
 """
 import json
+import math
 import os
+import re
+import shutil
+import subprocess
+from collections import Counter
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -18,7 +23,8 @@ from app.core.errors import AppError
 from app.storage.file_storage import write_json_atomic
 from app.workspace.manager import now_iso
 
-EXECUTE_VERSION = 1
+EXECUTE_VERSION = 2
+NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 DEFAULT_FPS = 24.0
 BIN_NAME = "ANM Auto Edit"
 MARKER_PAUSE, MARKER_EMPTY = 4, 1  # Premiere marker colour indexes (4 = blue-ish, 1 = red)
@@ -36,6 +42,46 @@ def output(svc, project_id: str) -> dict:
     return {"execution": read_optional(svc.paths(project_id).execution)}
 
 
+def source_out_on_grid(out: float, src_fps: float | None, duration: float | None) -> float:
+    """Premiere cuts a clip's Out point on the frame grid of the SOURCE file and rounds it down. An Out point in the middle of a source frame (a 23.976 or 25 fps clip
+    in a 30 fps sequence, or an Own clip's length rounded to the millisecond) therefore loses one or two sequence frames at the end of the shot. The Out point is given on the
+    next source frame, a quarter of a frame past it so the rounding of ticks cannot drop a frame, and never beyond the clip."""
+    if not src_fps or src_fps <= 0:
+        return out
+    grid = (math.ceil(out * src_fps - 1e-3) + 0.25) / src_fps
+    if duration:
+        grid = min(grid, duration + 0.001)  # the analysed duration is rounded to the millisecond
+    return round(max(out, grid), 6)
+
+
+def fill_percent(cw: int | None, ch: int | None, sw: int | None, sh: int | None) -> float | None:
+    """The one scale (percent) that makes a picture of cw x ch cover a frame of sw x sh without distorting it: the excess is cropped by the frame."""
+    if not (cw and ch and sw and sh):
+        return None
+    return round(max(sw / cw, sh / ch) * 100, 3)
+
+
+def clip_meta(paths, plan: dict) -> dict:
+    """(part_id, media_id) -> width, height, fps, duration of the footage file, from the footage analysis."""
+    out: dict = {}
+    for part in plan.get("parts", []):
+        fa = read_optional(paths.footage_analysis(part["part_id"])) or {"clips": []}
+        for c in fa["clips"]:
+            out[(part["part_id"], c["clip_id"])] = {"width": c.get("width"), "height": c.get("height"), "fps": c.get("fps"), "duration": c.get("duration_seconds")}
+    return out
+
+
+def choose_sequence(shots: list[dict], fps: float) -> dict:
+    """The clip the new sequence is made from (Premiere gives the sequence that clip's frame rate and size): the first shot whose clip has the plan's frame rate and the most
+    common picture size among those, so the sequence has the rate the plan was timed on."""
+    cands = [s for s in shots if s.get("fps") and abs(float(s["fps"]) - fps) < 0.02 and s.get("width") and s.get("height")] or [s for s in shots if s.get("width") and s.get("height")]
+    if not cands:
+        return {"fps": fps}
+    size = Counter((s["width"], s["height"]) for s in cands).most_common(1)[0][0]
+    seed = next(s for s in cands if (s["width"], s["height"]) == size)
+    return {"fps": fps, "width": size[0], "height": size[1], "seed_path": seed["path"]}
+
+
 def build_payload(svc, project_id: str) -> dict[str, Any]:
     paths = svc.paths(project_id)
     plan = common.require_json(paths.approved / "master_editing_plan.json", "approved plan")
@@ -43,8 +89,16 @@ def build_payload(svc, project_id: str) -> dict[str, Any]:
     project_name = svc.projects.get(project_id).project.name
     voices = [{"part_id": mp["part_id"], "path": str(paths.edited_voice(mp["part_id"])), "global_start_seconds": mp["global_start_seconds"],
                "duration_seconds": mp["edited_part_duration_seconds"]} for mp in master["parts"]]
-    shots = [{"shot_id": s["shot_id"], "path": s["media_path"], "source_in_seconds": s["verified_source_in_seconds"], "source_out_seconds": s["verified_source_out_seconds"],
-              "start_seconds": s["project_start_seconds"], "end_seconds": s["project_end_seconds"]} for s in sorted(plan["shots"], key=lambda x: x["project_start_seconds"])]
+    meta = clip_meta(paths, plan)
+    shots = []
+    for s in sorted(plan["shots"], key=lambda x: x["project_start_seconds"]):
+        m = meta.get((s["part_id"], s["media_id"]), {})
+        shots.append({"shot_id": s["shot_id"], "path": s["media_path"], "source_in_seconds": s["verified_source_in_seconds"],
+                      "source_out_seconds": source_out_on_grid(s["verified_source_out_seconds"], m.get("fps"), m.get("duration")), "planned_source_out_seconds": s["verified_source_out_seconds"],
+                      "start_seconds": s["project_start_seconds"], "end_seconds": s["project_end_seconds"], "width": m.get("width"), "height": m.get("height"), "fps": m.get("fps")})
+    sequence = choose_sequence(shots, plan_fps(paths, plan, plan["parts"][0]["part_id"]) if plan.get("parts") else DEFAULT_FPS)
+    for sh in shots:
+        sh["scale_percent"] = fill_percent(sh["width"], sh["height"], sequence.get("width"), sequence.get("height"))
     markers = []
     for u in plan["unfilled_slots"]:
         spec = u.get("missing_spec")
@@ -61,7 +115,7 @@ def build_payload(svc, project_id: str) -> dict[str, Any]:
                  "color": MARKER_PAUSE, "comment": x["pause_id"]} for x in plan["pauses"]]
     return {
         "sequence_name": f"{project_name} - {datetime.now().strftime('%Y%m%d-%H%M')}", "bin": BIN_NAME, "voices": voices, "shots": shots,
-        "markers": sorted(markers, key=lambda m: m["time_seconds"]), "keep_clip_audio": False,
+        "markers": sorted(markers, key=lambda m: m["time_seconds"]), "keep_clip_audio": False, "sequence": sequence,
     }
 
 
@@ -136,16 +190,93 @@ def plan_fps(paths, plan: dict, part_id: str) -> float:
     return max(set(rates), key=rates.count) if rates else DEFAULT_FPS
 
 
+def _on_grid(t: float, fps: float) -> float:
+    """A planned time is stored rounded to 4 decimals; when it is (to within a hundredth of a frame) a frame boundary, compare against the boundary itself, so the
+    rounding of the stored number is not counted as a frame of error. A real difference is never hidden."""
+    f = t * fps
+    return round(f) / fps if abs(f - round(f)) < 0.01 else t
+
+
+def explain_drifts(drifts: list[dict], payload: dict, fps: float) -> list[dict]:
+    """Which item is off, by how many frames, and the most likely cause, from what the plan says about it."""
+    by_id = {s["shot_id"]: s for s in payload["shots"]}
+    out = []
+    for d in drifts:
+        label = d["label"]
+        sid, _, edge = label.rpartition(" ")
+        shot = by_id.get(sid)
+        sign = "early" if d["actual"] < d["planned"] else "late"
+        item = {**d, "frames_off": round((d["actual"] - d["planned"]) * fps, 2), "direction": sign, "item": sid or label, "edge": edge}
+        if shot and shot.get("fps") and abs(float(shot["fps"]) - fps) > 0.02:
+            item["cause"] = (f"The source file runs at {float(shot['fps']):g} fps and the sequence at {fps:g}: Premiere trims the Out point on the source's own frame grid, so the shot ends "
+                             f"{sign} by part of a source frame that rounds to {abs(item['frames_off']):.0f} sequence frame(s).")
+        elif shot and edge == "end":
+            item["cause"] = f"The shot's Out point ({shot['source_out_seconds']} s in the file) was rounded to a frame earlier than planned by Premiere; the planned end is {d['planned']} s."
+        else:
+            item["cause"] = "Premiere placed this item away from the planned time (frame rate or time base of the sequence differs from the plan)."
+        out.append(item)
+    return out
+
+
+def detect_bars(path: str, width: int | None, height: int | None) -> dict | None:
+    """Black bars that are PART OF THE PICTURE of the file (a letterboxed export), found with ffmpeg's cropdetect on up to three frames. None when there are none or ffmpeg
+    cannot tell. This is reported, never corrected: it is different from a clip that is only small in the frame (which the scale fixes)."""
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg or not width or not height:
+        return None
+    try:
+        proc = subprocess.run([ffmpeg, "-hide_banner", "-an", "-sn", "-i", path, "-t", "3", "-vf", "fps=1,cropdetect=limit=24:round=2:reset=0", "-f", "null", "-"],
+                              capture_output=True, text=True, timeout=60, creationflags=NO_WINDOW)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    crops = [tuple(int(x) for x in m) for m in re.findall(r"crop=(\d+):(\d+):(\d+):(\d+)", proc.stderr)]
+    if not crops:
+        return None
+    w = max(c[0] for c in crops)
+    h = max(c[1] for c in crops)
+    x = min(c[2] for c in crops)
+    y = min(c[3] for c in crops)
+    left, top, right, bottom = x, y, max(0, width - w - x), max(0, height - h - y)
+    if (left + right) < 0.03 * width and (top + bottom) < 0.03 * height:
+        return None
+    return {"left": left, "right": right, "top": top, "bottom": bottom, "picture": f"{w}x{h}"}
+
+
+def footage_notes(paths, payload: dict) -> list[dict]:
+    """One note per footage file that has black bars inside the picture itself, so they are not mistaken for a scale problem."""
+    notes, seen = [], set()
+    cache = read_optional(paths.root / "premiere" / "bars_cache.json") or {"files": {}}
+    changed = False
+    for s in payload["shots"]:
+        if s["path"] in seen:
+            continue
+        seen.add(s["path"])
+        fp = _file_fp(s["path"])
+        hit = cache["files"].get(_norm(s["path"]))
+        if hit is not None and fp is not None and hit.get("fp") == fp:
+            bars = hit.get("bars")
+        else:
+            bars = detect_bars(s["path"], s.get("width"), s.get("height"))
+            cache["files"][_norm(s["path"])] = {"fp": fp, "bars": bars}
+            changed = True
+        if bars:
+            notes.append({"type": "black_bars_in_the_source_picture", "file": s["path"], "size": f"{s.get('width')}x{s.get('height')}", **bars,
+                          "detail": "The file itself has black bars inside its picture; scaling to fill the frame leaves them visible unless the picture is cropped."})
+    if changed:
+        write_json_atomic(paths.root / "premiere" / "bars_cache.json", cache)
+    return notes
+
+
 def verify_positions(payload: dict, result: dict, fps: float, tolerance: float) -> dict | None:
     """What Premiere placed against what the plan says, in frames. None when this panel version does not report positions."""
     if "video_positions" not in result or "audio_positions" not in result:
         return None
     shots = sorted(payload["shots"], key=lambda s: s["start_seconds"])
-    planned = [(f"{s['shot_id']} start", s["start_seconds"]) for s in shots] + [(f"{s['shot_id']} end", s["end_seconds"]) for s in shots]
+    planned = [(f"{s['shot_id']} start", _on_grid(s["start_seconds"], fps)) for s in shots] + [(f"{s['shot_id']} end", _on_grid(s["end_seconds"], fps)) for s in shots]
     vid = sorted(result["video_positions"], key=lambda x: x["start"])
     actual = [x["start"] for x in vid] + [x["end"] for x in vid]
     voices = sorted(payload["voices"], key=lambda v: v["global_start_seconds"])
-    planned += [(f"voice {v['part_id']} start", v["global_start_seconds"]) for v in voices]
+    planned += [(f"voice {v['part_id']} start", _on_grid(v["global_start_seconds"], fps)) for v in voices]
     actual += [x["start"] for x in sorted(result["audio_positions"], key=lambda x: x["start"])]
     return scheduler.compare_timestamps(planned, actual, fps, tolerance)
 
@@ -169,6 +300,7 @@ def _run(ctx: StageCtx, entry: dict) -> StageOutcome:
     ctx.check_cancel()
     ctx.progress(0.02, "Checking the voice before building", "voice_check", {})
     entry["voice_check"] = pre_build_checks(svc, pid, paths, payload)  # raises (and nothing is built) when the narration is not intact
+    entry["footage_notes"] = footage_notes(paths, payload)  # black bars that belong to the footage itself
     media = sorted({v["path"] for v in payload["voices"]} | {s["path"] for s in payload["shots"]})
     payload["changed"] = changed_media(paths, media)
     ctx.check_cancel()
@@ -198,12 +330,16 @@ def _run(ctx: StageCtx, entry: dict) -> StageOutcome:
         raise AppError("timestamp_unverified", msg, 502, {"sequence_name": payload["sequence_name"], "result_keys": sorted(result)})
     if not pos["ok"]:
         entry["status"] = "built_with_drift"
-        raise AppError("timestamp_drift", f"Premiere placed {len(pos['drifts'])} items more than one frame away from the plan (first: {pos['drifts'][0]['label']} by {pos['drifts'][0]['error_frames']} frames).", 502,
-                       {"drifts": pos["drifts"][:10], "fps": fps})
+        details = explain_drifts(pos["drifts"], payload, fps)
+        entry["drifts"] = details
+        raise AppError("timestamp_drift", f"Premiere placed {len(pos['drifts'])} items more than one frame away from the plan (first: {pos['drifts'][0]['label']} by {pos['drifts'][0]['error_frames']} frames). "
+                       + details[0]["cause"], 502, {"drifts": details[:10], "fps": fps, "scale": {k: result.get(k) for k in ("scale_applied", "scale_skipped", "ends_trimmed", "ends_trim_failed")}})
     record = {"schema_version": 1, "project_id": pid, "executed_at": now_iso(), "status": "completed", "prproj_path": opened.get("prproj_path"), "sequence_name": payload["sequence_name"],
               "clips_placed": result["clips_placed"], "voices_placed": result["voices_placed"], "markers_added": result.get("markers_added", 0), "warnings": result.get("warnings", []),
               "media_imported": result.get("imported"), "media_reused": result.get("reused"), "media_refreshed": result.get("refreshed"),
-              "timestamp_check": {"fps": fps, "ok": pos["ok"], "max_error_frames": pos["max_error_frames"]}}
+              "timestamp_check": {"fps": fps, "ok": pos["ok"], "max_error_frames": pos["max_error_frames"]},
+              "sequence_size": result.get("sequence_size"), "scale": {k: result.get(k) for k in ("scale_applied", "scale_native", "scale_skipped", "ends_trimmed", "ends_trim_failed")},
+              "footage_notes": entry.get("footage_notes", [])}
     write_json_atomic(paths.execution, record)
     entry.update({"ok": True, "finished_at": now_iso(), "clips_placed": record["clips_placed"], "voices_placed": record["voices_placed"], "markers_added": record["markers_added"],
                   "media_imported": record["media_imported"], "media_reused": record["media_reused"], "media_refreshed": record["media_refreshed"], "warnings": record["warnings"],

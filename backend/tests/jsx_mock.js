@@ -5,7 +5,7 @@ var fs = require("fs");
 var vm = require("vm");
 
 var scenario = JSON.parse(fs.readFileSync(process.argv[3], "utf8"));
-var calls = { importFiles: [], refresh: [] };
+var calls = { importFiles: [], refresh: [], scales: [], seedPaths: [] };
 
 function mkItem(path) {
     var item = {
@@ -28,7 +28,12 @@ scenario.existing.forEach(function (p) { binItems.push(mkItem(p)); });
 function track() {
     var clips = [];
     var t = { clips: coll(clips), overwriteClip: function (item, sec) {
-        clips.push({ start: { seconds: sec }, end: { seconds: sec + (item._out - item._in) }, projectItem: item, remove: function () { clips.splice(clips.indexOf(this), 1); } });
+        // like Premiere, a clip can come out a little shorter than asked (the Out point is cut on the source's own frame grid): scenario.shorten seconds
+        var scale = { matchName: "ADBE Scale", displayName: "Scale", _v: 100, setValue: function (v) { scale._v = Number(v); calls.scales.push({ path: item.getMediaPath(), value: Number(v) }); }, getValue: function () { return scale._v; } };
+        var motion = { matchName: "AE.ADBE Motion", displayName: "Motion", properties: coll([{ matchName: "ADBE Position", displayName: "Position" }, scale]) };
+        var clip = { start: { seconds: sec }, _end: { seconds: sec + (item._out - item._in) - (scenario.shorten || 0) }, projectItem: item, components: coll([motion]), remove: function () { clips.splice(clips.indexOf(this), 1); } };
+        Object.defineProperty(clip, "end", { get: function () { return clip._end; }, set: function (t) { if (scenario.noTrim) throw new Error("end is read only"); clip._end = { seconds: t.seconds }; } });
+        clips.push(clip);
     }, isMuted: function () { return false; } };
     return t;
 }
@@ -39,7 +44,8 @@ var project = {
     name: "p.prproj", rootItem: root, sequences: { get numSequences() { return sequences.length; } },
     importFiles: function (paths) { calls.importFiles.push(paths.slice()); paths.forEach(function (p) { binItems.push(mkItem(p)); }); return true; },
     createNewSequenceFromClips: function (name, items) {
-        var s = { name: name, sequenceID: "id" + sequences.length, videoTracks: tracks(), audioTracks: tracks(), markers: { numMarkers: 0, createMarker: function (t) { return { setColorByIndex: function () {} }; } } };
+        calls.seedPaths.push(items[0].getMediaPath());
+        var s = { name: name, sequenceID: "id" + sequences.length, frameSizeHorizontal: (scenario.seqSize || [1920, 1080])[0], frameSizeVertical: (scenario.seqSize || [1920, 1080])[1], videoTracks: tracks(), audioTracks: tracks(), markers: { numMarkers: 0, createMarker: function (t) { return { setColorByIndex: function () {} }; } } };
         s.videoTracks[0].overwriteClip(items[0], 0); s.audioTracks[0].overwriteClip(items[0], 0);
         sequences.push(s); project.activeSequence = s;
     },

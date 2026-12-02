@@ -183,7 +183,7 @@ def test_counts_shared_music_and_sfx_folders(env):
 def test_bundled_skill_is_found_with_version(env):
     c, pid, *_ = env
     s = run(c, pid)["skill"]
-    assert s["found"] is True and s["name"] == "wildlife-documentary-editor" and s["version"] == "4.0.0"
+    assert s["found"] is True and s["name"] == "wildlife-documentary-editor" and s["version"] == "4.1.0"
 
 
 def test_missing_skill_folder_is_reported(env):

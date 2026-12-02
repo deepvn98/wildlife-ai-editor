@@ -1,4 +1,4 @@
-import type { OwnOrder, FootageKind, MediaMode, SegmentLibrary, SentenceList, BuildPreflight, PipelineStatus, PartTranscriptStatus, TaskInfo, TranscriptDetail, ClaudeInfo, ClaudeMode, ClaudeTestResult, DialogKind, PremiereProject, PremiereStatus, ProjectDetail, ProjectMediaStatus, ProjectSummary, SharedKind, SharedMediaStatus, SystemStatus, WorkspaceInfo } from "../types/api";
+import type { OwnOrder, FootageKind, MediaMode, SegmentLibrary, SentenceList, BuildPreflight, PipelineStatus, PartTranscriptStatus, TaskInfo, TranscriptDetail, ClaudeInfo, ClaudeMode, ClaudeTestResult, DialogKind, PictureLockResult, PictureLockStatus, SfxSettingsInfo, SfxStatus, PremiereProject, PremiereStatus, ProjectDetail, ProjectMediaStatus, ProjectSummary, SharedKind, SharedMediaStatus, SystemStatus, WorkspaceInfo } from "../types/api";
 
 let baseUrl = "http://127.0.0.1:8765"; // fallback for running the UI in a plain browser
 let token = "";
@@ -56,8 +56,8 @@ export const api = {
   getProject: (id: string) => request<ProjectDetail>(`/projects/${id}`),
   renameProject: (id: string, name: string) => request<ProjectDetail>(`/projects/${id}`, { method: "PATCH", body: JSON.stringify({ name }) }),
   media: (id: string) => request<ProjectMediaStatus>(`/projects/${id}/media`),
-  addSegment: (id: string, footage_folder: string, voice_over?: string | null) =>
-    request<ProjectMediaStatus>(`/projects/${id}/segments`, { method: "POST", body: JSON.stringify({ footage_folder, voice_over: voice_over ?? null }) }),
+  addSegment: (id: string, footage_folder: string, voice_over?: string | null, kind: FootageKind = "own") =>
+    request<ProjectMediaStatus>(`/projects/${id}/segments`, { method: "POST", body: JSON.stringify({ footage_folder, voice_over: voice_over ?? null, kind }) }),
   setSegmentVoice: (id: string, seg: string, path: string) =>
     request<ProjectMediaStatus>(`/projects/${id}/segments/${seg}/voice`, { method: "POST", body: JSON.stringify({ path }) }),
   removeSegment: (id: string, seg: string) => request<ProjectMediaStatus>(`/projects/${id}/segments/${seg}`, { method: "DELETE" }),
@@ -72,8 +72,8 @@ export const api = {
     request<ProjectMediaStatus>(`/projects/${id}/segments/${seg}/sources/${source}/override`, { method: "PUT", body: JSON.stringify({ path, kind }) }),
   segmentLibrary: (id: string, seg: string) => request<SegmentLibrary>(`/projects/${id}/segments/${seg}/library`),
   segmentSentences: (id: string, seg: string) => request<SentenceList>(`/projects/${id}/segments/${seg}/sentences`),
-  setClimax: (id: string, seg: string, description: string, from_sentence: number | null, to_sentence: number | null, from_text: string, to_text: string) =>
-    request<ProjectMediaStatus>(`/projects/${id}/segments/${seg}/climax`, { method: "PUT", body: JSON.stringify({ description, from_sentence, to_sentence, from_text, to_text }) }),
+  setClimax: (id: string, seg: string, description: string, from_sentence: number | null, to_sentence: number | null, from_text: string, to_text: string, no_climax = false) =>
+    request<ProjectMediaStatus>(`/projects/${id}/segments/${seg}/climax`, { method: "PUT", body: JSON.stringify({ description, from_sentence, to_sentence, from_text, to_text, no_climax }) }),
   confirmClimax: (id: string, seg: string) => request<ProjectMediaStatus>(`/projects/${id}/segments/${seg}/climax/confirm`, { method: "POST" }),
   ownOrder: (id: string, seg: string) => request<OwnOrder>(`/projects/${id}/segments/${seg}/own-order`),
   confirmOwnOrder: (id: string, seg: string) => request<ProjectMediaStatus>(`/projects/${id}/segments/${seg}/own-order/confirm`, { method: "POST" }),
@@ -98,5 +98,17 @@ export const api = {
   partTranscript: (id: string, partId: string) => request<TranscriptDetail>(`/projects/${id}/build/parts/${partId}/transcript`),
   task: (taskId: string) => request<TaskInfo>(`/tasks/${taskId}`),
   cancelTask: (taskId: string) => request<TaskInfo>(`/tasks/${taskId}/cancel`, { method: "POST" }),
+  pictureLock: (id: string) => request<PictureLockStatus>(`/projects/${id}/picture-lock`),
+  pictureLockLock: (id: string) => request<PictureLockResult>(`/projects/${id}/picture-lock/lock`, { method: "POST" }),
+  pictureLockCheck: (id: string) => request<PictureLockResult>(`/projects/${id}/picture-lock/check`, { method: "POST" }),
+  sfxSettings: () => request<SfxSettingsInfo>("/sfx/settings"),
+  sfxSettingsUpdate: (library_path: string) => request<SfxSettingsInfo>("/sfx/settings", { method: "PUT", body: JSON.stringify({ library_path }) }),
+  sfx: (id: string) => request<SfxStatus>(`/projects/${id}/sfx`),
+  sfxAnalyse: (id: string) => request<TaskInfo>(`/projects/${id}/sfx/analyse`, { method: "POST" }),
+  sfxTagNarration: (id: string, force = false) => request<TaskInfo>(`/projects/${id}/sfx/narration-tags${force ? "?force=true" : ""}`, { method: "POST" }),
+  sfxApply: (id: string) => request<{ ok: boolean; applied: Record<string, unknown> }>(`/projects/${id}/sfx/apply`, { method: "POST" }),
+  sfxRemove: (id: string) => request<{ ok: boolean; removed: number }>(`/projects/${id}/sfx/remove`, { method: "POST" }),
+  pictureLockRelock: (id: string, allow_target_change = false) =>
+    request<PictureLockResult>(`/projects/${id}/picture-lock/relock`, { method: "POST", body: JSON.stringify({ allow_target_change }) }),
   deleteProject: (id: string) => request<void>(`/projects/${id}`, { method: "DELETE" }),
 };

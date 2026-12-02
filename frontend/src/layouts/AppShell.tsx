@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { AudioLines, Bot, Check, Clapperboard, FileText, FolderOpen, Layers, ListVideo, LayoutDashboard, Library, ListChecks, Music, Plug, Send, Settings } from "lucide-react";
+import { Bot, Check, Clapperboard, FileText, FolderOpen, ListVideo, LayoutDashboard, ListChecks, Plug, Send, Settings } from "lucide-react";
 import { useApp, type Page } from "../stores/appStore";
 import { StatusPill } from "../components/ui";
 import ProjectToolbar from "../components/ProjectToolbar";
@@ -8,18 +8,13 @@ import { useT, type TKey } from "../i18n";
 const NAV: { id: Page; key: TKey; icon: ReactNode }[] = [
   { id: "dashboard", key: "nav.dashboard", icon: <LayoutDashboard size={16} /> },
   { id: "projects", key: "nav.projects", icon: <FolderOpen size={16} /> },
-  { id: "library", key: "nav.library", icon: <Library size={16} /> },
-  { id: "segments", key: "nav.segments", icon: <Layers size={16} /> },
   { id: "plan", key: "nav.plan", icon: <ListVideo size={16} /> },
-  { id: "music", key: "nav.music", icon: <Music size={16} /> },
-  { id: "sfx", key: "nav.sfx", icon: <AudioLines size={16} /> },
-  { id: "ai", key: "nav.ai", icon: <Bot size={16} /> },
   { id: "premiere", key: "nav.premiere", icon: <Plug size={16} /> },
   { id: "settings", key: "nav.settings", icon: <Settings size={16} /> },
 ];
 
-// Pages that belong to the open project get the project toolbar (Music/SFX are shared, so they do not).
-const PROJECT_PAGES: Page[] = ["dashboard", "library", "segments", "plan"];
+// Pages that belong to the open project get the project toolbar.
+const PROJECT_PAGES: Page[] = ["dashboard", "plan"];
 
 function Sidebar() {
   const { page, go } = useApp();

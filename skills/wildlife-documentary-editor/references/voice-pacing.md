@@ -1,42 +1,36 @@
-# Voice Pacing — Mandatory Two-Pass Design
+# Voice pacing: the gap rule and the two passes
 
-> **PROJECT OVERRIDE (this app, set by the user — supersedes the budget / exploration ranges below).**
-> Two consecutive sentences are separated by a total gap of **5.5 seconds** in the edited voice. The application inserts that gap at every
-> sentence boundary the audio proved silent. The only exception is a run of closely linked *supporting* sentences, which Claude groups and gives
-> a shorter total gap (0 to 5.5 s). Pass A (story-first) chooses the groups; pass B (footage-informed) may only retune the gaps inside those groups.
-> There is no percentage budget and no 6 s ceiling any more; do not add pauses inside a sentence. Everything else below (safe cuts, no changes to the
-> narration, mapping of speech to the edited clock) still applies.
+The source recording is continuous narration, not a finished track. Its tiny gaps are measurements, not a pacing plan. The application builds the edited
+voice by lengthening silences at sentence boundaries; the words, their order and their speed never change.
 
-## Fundamental assumption
-Original MP3/WAV files are continuous narration, **not finished cinematic voice tracks**. Existing short gaps are measurement data, not a pacing plan. The editor must deliberately create new narration-free spaces without changing the spoken words, order, speaker identity or natural phonetics.
+## The rule (set by the user, configurable in settings)
+- Two consecutive sentences are separated by a **total gap of 5.5 s** (`sentence_gap_seconds`; the scheduler keeps it inside a 5.0-6.0 s band), at every
+  sentence boundary the audio proved silent.
+- The gap is a TOTAL, not an addition. `resulting_gap = existing_gap + additional_pause`. A silence the recording already has is never shortened or
+  removed to reach the target; when the existing gap is already at or above the target, nothing is added.
+- **Supporting sentences** (a sentence that closely completes the one before) may be grouped by you and given a shorter total gap, 0 to 5.5 s. A value
+  below `existing_gap_seconds` simply means no extra pause. A `rest` boundary (a breath, a moment to take in, suspense, a transition) may likewise take
+  its own shorter total.
+- **Action hold** is the exception that is longer than 5.5 s: where real action in the picture needs time, the scheduler may lengthen a gap up to the
+  backend limit (30 s by default, configurable; more needs the user's approval). You may point out where a hold would help; you never set it.
+- Never place a pause inside a sentence. Never cut where the audio shows no clear silence (flag the boundary as unsafe instead). Never change the speed,
+  order or completeness of the speech. No time-stretching, synthesis or re-recording.
 
-## Source analysis
-- Per part: run real ASR with word/phrase timecodes; use VAD, waveform/spectrogram and optional forced alignment to refine boundaries.
-- Record source duration, sample rate, channel layout, speech ranges, existing silence, breathing/noise and uncertain boundaries.
-- Preserve raw transcript and corrected transcript separately; human text corrections must not silently change audio. If alignment drifts, mark the span and block precision cuts.
-- Detect sentence/phrase ends but choose insertion points by **acoustic safety and semantic intent**, not punctuation alone.
+## Pass A: story-first
+For each beat decide which boundaries are full-gap boundaries and which belong to a group of closely linked sentences (supporting) or are a rest.
+Judge by meaning: does the second sentence complete the first, or start a new thought? Return the groups and, for each, the TOTAL gap you want
+(`resulting_gap_seconds`), a pause type, the reason and your confidence, exactly as the stage asks.
 
-## PASS A: Narrative-driven proposal
-For each narrative beat, consider: audience comprehension, environmental establishing, threat anticipation, real-time animal action, aftermath, character transition, tension/rest balance, and whether narration would spoil the picture. Propose `additional_pause_seconds >= 0` at verified anchors; zero is valid. Track existing gap separately. A beat may have no pauses or multiple. Avoid monotonous spacing, excessively frequent gaps, and artificial dramatic delay after every sentence. The default project profile should have a configurable **maximum total added narration-free time** (absolute or percent); this is a budget requiring user approval, not a hard editorial optimum.
+## Pass B: footage-informed
+After the footage has been analysed, retune only the gaps inside the groups Pass A made (a group member may move within 0 to 5.5 s) so the narration
+does not run ahead of the picture or leave a visible action without time. Boundaries that keep the full gap stay as they are. Never promise footage
+that does not exist. Record why each change was made.
 
-Illustrative non-binding exploration ranges: tightly connected phrases 0–0.3s extra; new thought 0.4–0.9s; introduction 0.8–1.5s; suspense 1–3s; aftermath 2–5s; visual action 3–8s or more if real footage supports it. These are design examples, NOT measurements of BBC/NatGeo or universal rules. If no verified footage yet, mark duration as provisional.
+## Clocks
+Original source time, edited-part time and global project time are different. All picture timing uses the edited or global clock. A pause is an inserted
+interval with no source speech; the speech intervals map monotonically from source to edited time.
 
-## PASS B: Footage-informed refinement
-After actual video/subclip analysis, revisit proposals. Extend a pause to preserve an important observable behavior; shorten/remove a pause if the source action cannot support it or the overall rhythm drags. Do not insert fake footage or make narration tell an action before it occurs. Track revisions and rationales. Review global duration and balance across all parts, including boundary transitions.
-
-## Safe non-destructive editing
-- Cut only at aligned, acoustically safe boundaries. Never truncate phonemes, breaths needed for intelligibility, reverberation tails or words. If no safe point exists, mark `needs_review` and propose a nearby alternative.
-- Use frame/sample accurate Python audio tooling as appropriate; avoid lossy repeated MP3 encodes. Prefer an intermediate WAV/PCM timeline and optional final encode. Preserve original media untouched.
-- New intervals are **narration-free**, not necessarily digital zero. Use consistent room tone/ambience as justified; prevent clicks with short fades and level matching. Never manufacture misleading wildlife sound evidence.
-- Separate `existing_gap_seconds`, `additional_pause_seconds`, and `resulting_gap_seconds`; the last is their sum (subject to exact boundary handling).
-- Preserve the original order and completeness of spoken material. If a proposed pause is within an utterance, require explicit review.
-- Maintain mapping from each source speech interval `[source_start,source_end)` to `[edited_part_start,edited_part_end)` and then to `[global_start,global_end)`. A pause is an inserted interval with **no source speech mapping**.
-- A new part may have a user-approved inter-part pause; keep it distinct from part-local pauses. Concatenate in the exact UI order.
-- `new_duration = source_duration + sum(additional_pauses) + approved_interpart_extra` (for an unchanged source with inserted pauses; other edits must be explicit). Reject negative values, out-of-range anchors, double-counting and unexplained duration drift.
-- No speed changes, time-stretch, voice synthesis, deletions, reorderings, or voice replacements by default.
-
-## Pause record minimum
-`pause_id`, `part_id`, `anchor_source_seconds`, `after_word_id` (when applicable), `existing_gap_seconds`, `additional_pause_seconds`, `resulting_gap_seconds`, `pause_type`, `narrative_beat_id`, `editorial_purpose`, `boundary_confidence`, `acoustic_safety`, `evidence`, `status`, `locked`, `revision`.
-
-## Approval and UI
-Show source and proposed waveforms, original/edited duration, cumulative added time, voice preview if rendered, reason for every pause, per-part and global timeline, and audio-video preview. Users can accept, adjust, remove or lock individual pauses. Store drafts and approved plans separately; never overwrite user locks. Never label a proposed voice track as a rendered track.
+## Safe editing
+Cut only at aligned, acoustically safe boundaries; keep breaths needed for intelligibility and reverberation tails. A narration-free interval is not
+necessarily digital silence: ambience may continue. If alignment is unreliable, mark `needs_review` and do not propose a precise cut. Draft plans are
+proposals until the app has rendered the voice.

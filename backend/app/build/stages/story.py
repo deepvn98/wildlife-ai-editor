@@ -8,10 +8,11 @@ from app.build.sentences import sentence_list
 from app.build.stages import common
 from app.build.store import fingerprint, read_optional
 from app.media.sources import description_fingerprint as src_fingerprint
+from app.sfx import narration as N
 from app.storage.file_storage import write_json_atomic
 from app.workspace.manager import now_iso
 
-PROMPT_VERSION = "story-1"
+PROMPT_VERSION = "story-2"
 PACING_CLASSES = ["establishing", "observational", "scientific_explainer", "anticipation", "stalking", "action", "aftermath", "reflection", "transition"]
 
 SCHEMA = {
@@ -212,9 +213,77 @@ def run(ctx: StageCtx) -> StageOutcome:
         if p.get("climax") and p["part_id"] in needs:
             c = p["climax"]
             svc.media.propose_climax(pid, p["part_id"], int(c["from_sentence"]), int(c["to_sentence"]), c.get("rationale", ""))
+    ctx.progress(0.9, "Labelling the narration for the sound designer", "story_sfx_tags", {})
+    tag_summary = tag_sfx_beats_safely(svc, pid, ctx)                      # best effort: Step 3 is done whatever happens here
     ctx.progress(1.0, "Story map saved", "stage_saved", {})
     content = {"logline": data["logline"], "beats": {pid_: [[b["beat_id"], b["source_segment_ids"][0], b["source_segment_ids"][-1], b["pacing_class"]] for b in bs] for pid_, bs in resolved_beats.items()}}
-    return StageOutcome(output_fp=fingerprint(content), summary={"beats": sum(len(v) for v in resolved_beats.values()), "claude_calls": 1, "cost_usd": result.cost_usd})
+    return StageOutcome(output_fp=fingerprint(content), summary={"beats": sum(len(v) for v in resolved_beats.values()), "claude_calls": 1, "cost_usd": result.cost_usd, "sfx_tags": tag_summary})
+
+
+SFX_TAGS_PROMPT_VERSION = N.TAGS_VERSION
+
+
+def _tag_prompt(payload: dict) -> str:
+    import json
+
+    return chr(10).join([
+        "### STAGE: story_sfx_tags",
+        "You read the narration of documentary beats for a sound designer. Follow the task exactly. Never invent; if the text does not say it, do not list it.",
+        "",
+        "### TASK",
+        N.TASK.strip(),
+        "",
+        "### INPUT_JSON",
+        "```json",
+        json.dumps(payload, ensure_ascii=False, indent=1),
+        "```",
+        "",
+        "Return only the JSON object required by the schema.",
+    ])
+
+
+def tag_sfx_beats(svc, pid: str, ctx=None, force: bool = False) -> dict:
+    """Labels the saved beats for the Sound Designer, one Claude call per part, into `narrative_beats_sfx.json` (a file of its own: narrative_beats.json, the step's fingerprints and every later step are untouched).
+    A part whose labels are already current is skipped (no call) unless `force`; an accepted answer is kept on disk per part, so a failure of one part does not lose the others."""
+    paths = svc.paths(pid)
+    parts = [p for p in common.parts(svc, pid)]
+    names = {p.part_id: p.name for p in parts}
+    done = cached = 0
+    cost = 0.0
+    for i, part_id in enumerate(N.part_ids(paths)):
+        beats = (read_optional(paths.beats(part_id)) or {}).get("beats", [])
+        fp = N.beats_fp(beats)
+        cur = read_optional(N.tags_path(paths, part_id))
+        if not force and cur and cur.get("tags_version") == N.TAGS_VERSION and cur.get("beats_fp") == fp:
+            cached += 1
+            continue
+        if ctx is not None:
+            ctx.check_cancel()
+            ctx.progress(0.9 + 0.09 * i / max(1, len(parts)), f"Labelling the narration of {names.get(part_id, part_id)}", "story_sfx_tags", {"part": part_id})
+        sentences = sentence_list(paths, part_id) or []
+        payload = N.make_input(part_id, names.get(part_id, part_id), beats, sentences)
+        res, was_cached = common.call_cached(svc, paths, "story_sfx_tags", part_id, _tag_prompt(payload), N.schema(), lambda d, pid_=part_id, b=beats, s=sentences: N.validate(d, pid_, b, s), 600.0)
+        entry = next(x for x in res.data["parts"] if x["part_id"] == part_id)
+        write_json_atomic(N.tags_path(paths, part_id), {
+            "schema_version": 1, "tags_version": N.TAGS_VERSION, "project_id": pid, "part_id": part_id, "beats_fp": fp, "created_at": now_iso(),
+            "analysis_provenance": common.provenance(svc, "story_sfx_tags", SFX_TAGS_PROMPT_VERSION, [res]), "beats": entry["beats"]})
+        done += 1
+        cost += res.cost_usd
+        cached += 1 if was_cached else 0
+    common.clear_part_cache(paths, "story_sfx_tags")
+    return {"labelled": done, "reused": cached, "cost_usd": round(cost, 4), "status": N.tag_status(paths)}
+
+
+def tag_sfx_beats_safely(svc, pid: str, ctx=None) -> dict:
+    """Used inside Step 3: any failure (usage limit, a bad answer, no connection) only leaves the labels missing; the step itself stays done and the labels can be made later from the Auto SFX card."""
+    from app.build.jobs import JobCancelled
+
+    try:
+        return tag_sfx_beats(svc, pid, ctx)
+    except JobCancelled:
+        raise
+    except Exception as e:  # noqa: BLE001
+        return {"labelled": 0, "error": getattr(e, "code", type(e).__name__), "message": str(getattr(e, "message", e))[:300]}
 
 
 def output(svc, project_id: str) -> dict:
@@ -222,4 +291,11 @@ def output(svc, project_id: str) -> dict:
     story = read_optional(paths.story_map)
     if story is None:
         return {}
-    return {"story_map": story, "beats": {p.part_id: (read_optional(paths.beats(p.part_id)) or {}).get("beats", []) for p in common.parts(svc, project_id)}}
+    out_beats = {}
+    for p in common.parts(svc, project_id):
+        beats = (read_optional(paths.beats(p.part_id)) or {}).get("beats", [])
+        tags = read_optional(N.tags_path(paths, p.part_id)) or {}
+        fresh = tags.get("tags_version") == N.TAGS_VERSION and tags.get("beats_fp") == N.beats_fp(beats)
+        by_id = {b["beat_id"]: b for b in tags.get("beats", [])} if fresh else {}
+        out_beats[p.part_id] = [{**b, "sfx": {"species": by_id[b["beat_id"]]["species"], "events": by_id[b["beat_id"]]["events"]}} if b["beat_id"] in by_id else b for b in beats]
+    return {"story_map": story, "beats": out_beats}

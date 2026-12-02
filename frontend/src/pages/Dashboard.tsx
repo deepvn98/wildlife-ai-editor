@@ -2,7 +2,7 @@ import { FolderPlus } from "lucide-react";
 import { useApp } from "../stores/appStore";
 import { EmptyState, PageHeader } from "../components/ui";
 import SegmentsPanel from "../components/SegmentsPanel";
-import SharedMediaCard from "../components/SharedMediaCard";
+import SfxLibraryCard from "../components/SfxLibraryCard";
 import { useT } from "../i18n";
 
 export default function Dashboard() {
@@ -48,10 +48,7 @@ export default function Dashboard() {
         <div className="text-mute">ID {project.project_id} · {t("dash.created")} {new Date(project.created_at).toLocaleDateString(locale)}</div>
       </div>
       <SegmentsPanel />
-      <div className="grid grid-cols-2 gap-3">
-        <SharedMediaCard kind="music" />
-        <SharedMediaCard kind="sfx" />
-      </div>
+      <SfxLibraryCard />
     </>
   );
 }

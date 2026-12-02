@@ -10,6 +10,8 @@ from fastapi.responses import JSONResponse
 from app.ai.link import ClaudeLink
 from app.api.build_routes import router as build_router, tasks_router
 from app.api.claude_routes import router as claude_router
+from app.api.picturelock_routes import router as picture_lock_router
+from app.api.sfx_routes import router as sfx_router, settings_router as sfx_settings_router
 from app.api.routes import router
 from app.core import config
 from app.core.errors import AppError
@@ -21,9 +23,11 @@ from app.build.transcribe import TranscriptionService
 from app.media.locations import LocationMemory
 from app.media.manager import ProjectMediaManager
 from app.media.shared import SharedMediaManager
+from app.picturelock.service import PictureLockService
 from app.premiere.bridge import PremiereBridge
 from app.premiere.linker import PremiereLinker
 from app.projects.manager import ProjectManager
+from app.sfx.service import SfxService
 from app.workspace.manager import WorkspaceManager
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -93,10 +97,15 @@ def create_app() -> FastAPI:
         app.state.linker, app.state.jobs, app.state.preflight.capability_states,
     )
     app.state.pipeline = Pipeline(app.state.build_services)
+    app.state.picture_lock = PictureLockService(app.state.projects, app.state.bridge)
+    app.state.sfx = SfxService(app.state.projects, app.state.bridge, app.state.picture_lock, app.state.jobs)
     app.state.preflight.pipeline = app.state.pipeline
     app.include_router(router)
     app.include_router(claude_router)
     app.include_router(build_router)
+    app.include_router(picture_lock_router)
+    app.include_router(sfx_router)
+    app.include_router(sfx_settings_router)
     app.include_router(tasks_router)
     return app
 

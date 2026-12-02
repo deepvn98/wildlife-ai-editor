@@ -6,7 +6,9 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { restrictToParentElement, restrictToVerticalAxis } from "@dnd-kit/modifiers";
 import { CSS } from "@dnd-kit/utilities";
 import { FileAudio, Film, FolderPlus, GripVertical, Layers, Mic, TriangleAlert, X } from "lucide-react";
+import { useState } from "react";
 import { useApp } from "../stores/appStore";
+import AddPartDialog from "./AddPartDialog";
 import { useT } from "../i18n";
 import type { SegmentStatus } from "../types/api";
 import { EmptyState, basename } from "./ui";
@@ -16,7 +18,8 @@ type T = ReturnType<typeof useT>;
 
 /** The parts of the video: each is a footage folder plus the voice-over that narrates it. Drag to reorder. */
 export default function SegmentsPanel() {
-  const { media, addSegments, reorderSegments, switchToMilestone2 } = useApp();
+  const { media, reorderSegments, switchToMilestone2 } = useApp();
+  const [adding, setAdding] = useState(false);
   const t = useT();
   const segments = media?.segments ?? [];
   const ids = segments.map((s) => s.segment_id);
@@ -51,7 +54,7 @@ export default function SegmentsPanel() {
           <h2 className="m-0 text-[14px] font-semibold">{t("seg.title")}</h2>
           <p className="m-0 mt-1 text-mute">{t("seg.desc")}</p>
         </div>
-        <button className="btn btn-primary whitespace-nowrap" onClick={() => void addSegments()}>
+        <button className="btn btn-primary whitespace-nowrap" onClick={() => setAdding(true)}>
           <FolderPlus size={15} /> {t("seg.add")}
         </button>
       </div>
@@ -85,6 +88,7 @@ export default function SegmentsPanel() {
           </SortableContext>
         </DndContext>
       )}
+      {adding && <AddPartDialog onClose={() => setAdding(false)} />}
     </section>
   );
 }

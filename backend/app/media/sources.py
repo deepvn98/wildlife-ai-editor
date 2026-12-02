@@ -6,7 +6,6 @@
   different folders are two different files.
 Nothing here touches the files: it only reads folder listings.
 """
-import difflib
 import hashlib
 import os
 import re
@@ -145,7 +144,7 @@ def own_order(segment: Segment) -> dict:
     clear = bool(files) and all(numbers) and len(set(numbers)) == len(numbers)
     fp = hashlib.sha1("|".join(f["file_key"] for f in files).encode()).hexdigest()[:12]
     out = [{"order": i + 1, "name": f["name"], "path": f["path"], "file_key": f["file_key"], "source_id": f["source_id"]} for i, f in enumerate(files)]
-    return {"files": out, "clear": clear, "fingerprint": fp, "confirmed": clear or segment.own_order_confirmed_for == fp}
+    return {"files": out, "clear": clear, "fingerprint": fp, "confirmed": clear or not files or segment.own_order_confirmed_for == fp}  # no Own files (a Stock-only part): nothing to order
 
 
 def has_texts(c) -> bool:
@@ -175,7 +174,7 @@ def resolve_texts(from_text: str, to_text: str, sentences: list[dict], part_name
         contained = [s["n"] for s, t in zip(pool, norms) if key in t]
         if contained:
             return contained
-        # The transcriber may split one script sentence at a pause (or mishear a word): try windows of 2-3 consecutive sentences, then a close fuzzy match.
+        # The transcriber may split one script sentence at a pause: try windows of 2-3 consecutive sentences (still an exact match of the words, never a guess).
         out: list[int] = []
         for i in range(len(pool)):
             for w in (2, 3):
@@ -185,17 +184,7 @@ def resolve_texts(from_text: str, to_text: str, sentences: list[dict], part_name
                 if key in joined:
                     out.append(pool[i + w - 1]["n"] if last else pool[i]["n"])
                     break
-        if out:
-            return out
-        scored = []
-        for s, t in zip(pool, norms):
-            r = difflib.SequenceMatcher(None, key, t).ratio()
-            if r >= 0.8:
-                scored.append((r, s["n"]))
-        if scored:
-            best = max(r for r, _ in scored)
-            return [n for r, n in scored if r >= best - 0.02]
-        return []
+        return out
 
     a_hits = hits(from_text, 1)
     if not a_hits:
@@ -229,7 +218,7 @@ def description_fingerprint(text: str) -> str:
 
 def guide_provided(segment: Segment) -> bool:
     c = segment.climax
-    return bool(c.description.strip()) or has_texts(c) or (c.from_sentence is not None and c.to_sentence is not None)
+    return c.no_climax or bool(c.description.strip()) or has_texts(c) or (c.from_sentence is not None and c.to_sentence is not None)
 
 
 def new_source_id(existing: Iterable[FootageSource]) -> str:
